@@ -1,0 +1,8 @@
+[Unit]
+Description=Company API
+[Service]
+User=deploy
+ExecStart=/opt/app/bin/api --port 8080
+Restart=always
+[Install]
+WantedBy=multi-user.target

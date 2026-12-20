@@ -1,0 +1,26 @@
+{
+  "title": "Console login without MFA followed by CreateAccessKey (naive)",
+  "id": "a1f0c6de-0001-4c3e-9a1e-naive000001",
+  "level": "high",
+  "description": "Written the way most first drafts are: copy the field values out of ONE example event and compare them exactly.",
+  "tags": ["attack.persistence", "attack.t1098.001", "attack.initial_access", "attack.t1078.004"],
+  "logsource": {"product": "aws", "service": "cloudtrail"},
+  "detection": {
+    "login_nomfa": {
+      "eventSource|cased": "signin.amazonaws.com",
+      "eventName|cased": "ConsoleLogin",
+      "responseElements.ConsoleLogin|cased": "Success",
+      "additionalEventData.MFAUsed|cased": "No"
+    },
+    "create_key": {
+      "eventSource|cased": "iam.amazonaws.com",
+      "eventName|cased": "CreateAccessKey"
+    }
+  },
+  "sequence": {
+    "steps": ["login_nomfa", "create_key"],
+    "by": "userIdentity.arn",
+    "within_seconds": 3600,
+    "timestamp": "eventTime"
+  }
+}

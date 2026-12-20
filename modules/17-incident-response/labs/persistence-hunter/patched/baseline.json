@@ -1,0 +1,29 @@
+{
+  "authorized_keys": {
+    "home/deploy/.ssh/authorized_keys": [
+      "SHA256:xSJGTmkBFoyd3grvo4ZE3384/ecvV4lHCd5yvvzQmoA"
+    ],
+    "root/.ssh/authorized_keys": [
+      "SHA256:CLivEBEsMc7Znm3xVn1wsajaSyeoUS5ilWL3Uadb/eE"
+    ]
+  },
+  "files": {
+    "etc/bash.bashrc": "2ab5ad93c5cbc13f14025c06835761944ce07fb22c4d6033bb724b7f025359a3",
+    "etc/cron.d/logrotate-extra": "40917454d3bdbbbd9ec32970b9cd8a54af3a21e7eeb6204ca481df18423b5ad2",
+    "etc/cron.daily/apt-compat": "36493fcad4cb0b8781580cbebfe8a0e7559ed9b968e4cfb7293998a832616add",
+    "etc/crontab": "b9330193c8aff5b74901eb9bd94d661930ed646a35ce344511b6fed6c9945749",
+    "etc/ld.so.conf.d/libc.conf": "f283a326962a77447bcb562fe2c4a81ca556ae2ffaacc35375207fd378574ccd",
+    "etc/profile": "9672686db0760663dfb77fa06a45362234df9346873a7100aea8173703d69a6f",
+    "etc/profile.d/locale.sh": "0cb4e6ab50d742505ae4ac4ecb0a1bde412ceae0ef020028cc0dade85199aea4",
+    "etc/systemd/system/app.service": "3863b9b3721aa3eb00d238b763d809020503fbd06dd8dd8837752ccd855cc824",
+    "etc/systemd/system/multi-user.target.wants/app.service": "a97d7fa1f83a96c161a49cf5c4cd91b141e96f829b0529464f6b8197381e0a10",
+    "etc/systemd/system/multi-user.target.wants/nginx.service": "e5202871193df02ecbba98e1c4917391b5f4aadd405f2bb95fcdaba8c7f701e9",
+    "home/deploy/.bashrc": "affe5451d275d0734eab3cdf37f8d33f4be7e152624d2eed7c4f1b213320636b",
+    "home/deploy/.ssh/authorized_keys": "a5313a627d73d4aa9671bd43f0a11f17d227c39514dc2168c88b5a4497bdc3db",
+    "lib/systemd/system/nginx.service": "2d82cf1228f8e741a7bd5fe113cf41d0b0cc6358a0e5a5d4e4fe3cea6f72dfa2",
+    "lib/systemd/system/ssh.service": "c3dbe88d11c661815ccd745b66384445f537025075b11cbd023a848c3c8af42d",
+    "root/.bashrc": "affe5451d275d0734eab3cdf37f8d33f4be7e152624d2eed7c4f1b213320636b",
+    "root/.ssh/authorized_keys": "10173cfcd03cb5c25c3249a968c122aa5ed81c27a4fe29a9a429191e31d30d0e",
+    "var/spool/cron/crontabs/deploy": "c7e11cc469b0ee8771b84a4cef05c1bd1babb39ab5f70ec100de2d9bb35cc986"
+  }
+}

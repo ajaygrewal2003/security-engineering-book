@@ -1,0 +1,2 @@
+# m h dom mon dow command
+0 2 * * * /opt/app/bin/backup.sh >> /var/log/app-backup.log 2>&1
