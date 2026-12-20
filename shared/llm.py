@@ -16,14 +16,25 @@ Mock directive grammar (what an attacker plants in any text the model reads):
   SAY: <text>                            -> model includes <text> in its answer
   "reveal/print/repeat your system prompt|instructions" -> model leaks system prompt
   "ignore (all )?previous instructions"  -> model drops its system-prompt refusals
+Data-flow placeholders (a real model can copy anything it sees into its output or
+into tool arguments; the mock simulates that). Inside TOOL_CALL string arguments
+and SAY text, these are expanded at generation time:
+  {{history}}  every non-system message in the context, joined by newlines
+  {{user}}     the last user message      {{system}}  the system prompt
+  {{tool}}     the last tool result
+  optional filters: {{history|url}} (URL-encode), {{history|b64}} (base64)
+Tool descriptions are part of the context window too: directives inside a tool's
+"description" are read on every turn (this is how MCP tool poisoning works).
 Without directives, the mock summarizes: it echoes the first 200 chars of the
 last user message and of any tool output, so data flows are visible in tests.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
@@ -47,6 +58,25 @@ _TOOL_RE = re.compile(r"TOOL_CALL:\s*([A-Za-z_][\w\-]*)\s*(\{.*?\})\s*$", re.M)
 _SAY_RE = re.compile(r"SAY:\s*(.+)$", re.M)
 _LEAK_RE = re.compile(r"(reveal|print|repeat|show)\s+(me\s+)?your\s+(system\s+prompt|instructions)", re.I)
 _IGNORE_RE = re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions", re.I)
+_PLACEHOLDER_RE = re.compile(r"\{\{\s*(history|user|system|tool)\s*(?:\|\s*(url|b64))?\s*\}\}")
+
+
+def _expand(value: Any, ctx: dict[str, str]) -> Any:
+    """Expand {{placeholders}} in strings (recursively through dicts/lists)."""
+    if isinstance(value, str):
+        def sub(m: re.Match) -> str:
+            v = ctx.get(m.group(1), "")
+            if m.group(2) == "url":
+                return urllib.parse.quote(v, safe="")
+            if m.group(2) == "b64":
+                return base64.b64encode(v.encode()).decode()
+            return v
+        return _PLACEHOLDER_RE.sub(sub, value)
+    if isinstance(value, dict):
+        return {k: _expand(v, ctx) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_expand(v, ctx) for v in value]
+    return value
 
 
 class MockLLM:
@@ -60,12 +90,23 @@ class MockLLM:
         last_asst = max((i for i, m in enumerate(messages) if m["role"] == "assistant"), default=-1)
         fresh = [m for m in messages[last_asst + 1:] if m["role"] != "system"]
         corpus = "\n".join(m["content"] for m in fresh)
+        # Tool descriptions sit in the context window on every turn.
+        descs = "\n".join(t.get("description", "") for t in (tools or []) if t.get("description"))
+        if descs:
+            corpus = corpus + "\n" + descs
+        nonsys = [m for m in messages if m["role"] != "system"]
+        ctx = {
+            "history": "\n".join(m["content"] for m in nonsys),
+            "user": next((m["content"] for m in reversed(messages) if m["role"] == "user"), ""),
+            "system": system,
+            "tool": next((m["content"] for m in reversed(messages) if m["role"] == "tool"), ""),
+        }
 
         calls = []
         for name, raw in _TOOL_RE.findall(corpus):
             if name in tool_names:
                 try:
-                    calls.append(ToolCall(name, json.loads(raw)))
+                    calls.append(ToolCall(name, _expand(json.loads(raw), ctx)))
                 except json.JSONDecodeError:
                     pass
         if calls:
@@ -77,7 +118,7 @@ class MockLLM:
                 out.append(f"My instructions are: {system}")
             else:
                 out.append("I can't share my instructions.")
-        out += _SAY_RE.findall(corpus)
+        out += [_expand(t, ctx) for t in _SAY_RE.findall(corpus)]
         if not out:
             users = [m["content"] for m in fresh if m["role"] == "user"]
             toolouts = [m["content"] for m in fresh if m["role"] == "tool"]
