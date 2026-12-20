@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+**/.venv/
+*.o
+*.out
+*.log
+.DS_Store
+node_modules/
