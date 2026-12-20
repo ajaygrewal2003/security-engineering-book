@@ -1,0 +1,121 @@
+{
+  "reviewer": "reference review (principal security engineer)",
+  "doc": "vulnerable/design-doc.md",
+  "summary": "Do not launch the beta as designed. Three blockers: cross-tenant retrieval, a platform-admin confused deputy behind every tool, and business rules that only exist in the prompt. The fix pattern is the same for all three: move enforcement out of the model and into deterministic code keyed on the authenticated session.",
+  "findings": [
+    {
+      "id": "R01", "component": "retrieval-service", "severity": "critical",
+      "title": "Cross-tenant leakage from the shared vector index",
+      "description": "Top-k search runs over all tenants and tenant scoping is a prompt instruction. Other tenants' documents land in the context window; a model 'following reliably' 98.7% of the time is a leak rate, not a control.",
+      "recommendation": "Mandatory server-side tenant_id filter derived from the session (or a per-tenant namespace); assert chunk tenant == session tenant after retrieval; cross-tenant canary test in CI."
+    },
+    {
+      "id": "R02", "component": "tool-runner", "severity": "critical",
+      "title": "Confused deputy: every tool runs as platform-admin",
+      "description": "The service account can act on any tenant and any customer. Nothing ties a tool call to the conversation's tenant or customer, so one injected or hallucinated call can touch any account on the platform.",
+      "recommendation": "Token exchange per conversation for a short-lived, down-scoped credential (tenant, customer, allowed tools); downstream APIs authorize against that principal and check object ownership."
+    },
+    {
+      "id": "R03", "component": "tool-runner", "severity": "critical",
+      "title": "Anonymous account takeover via update_account_email; refund limits only in the prompt",
+      "description": "An unverified widget session can ask Assist to change any customer's email, then reset the password: account takeover. Refund caps and time windows are also only described in the system prompt.",
+      "recommendation": "Enforce in code: email change requires a verified session for that customer_id plus confirmation to the old address; refund amount and window checked deterministically in the billing backend, with human approval above a threshold."
+    },
+    {
+      "id": "R04", "component": "agent-orchestrator", "severity": "high",
+      "title": "Indirect prompt injection through inbound email, attachments, KB and fetched pages",
+      "description": "Inbound email is untrusted content from anyone on the internet, yet it is processed as the user turn and can trigger state-changing tools with no confirmation. The injection classifier only covers chat.",
+      "recommendation": "Disable state-changing tools on the email channel, require human-in-the-loop confirmation for actions influenced by untrusted content (taint tracking), use a plan-then-execute pattern, and run injection evals on every channel."
+    },
+    {
+      "id": "R05", "component": "tool-runner", "severity": "high",
+      "title": "SSRF through fetch_url",
+      "description": "fetch_url can GET any URL from inside the VPC, including the cloud metadata endpoint at 169.254.169.254 and unauthenticated internal services.",
+      "recommendation": "Egress proxy outside the VPC with a domain allowlist; block private/link-local ranges after DNS resolution; IMDSv2; no redirects."
+    },
+    {
+      "id": "R06", "component": "billing-webhook", "severity": "high",
+      "title": "Billing webhook accepts forged events",
+      "description": "Schema validation is not authentication; anyone can POST refund or chargeback events.",
+      "recommendation": "Verify the PSP HMAC signature over the raw body, enforce timestamp tolerance and event-ID idempotency against replay, re-fetch high-value events from the PSP API."
+    },
+    {
+      "id": "R07", "component": "admin-console", "severity": "high",
+      "title": "Admin API on the public load balancer guarded by X-Internal-Request",
+      "description": "The header is client-controlled; anyone can add it and read every tenant's conversations or rewrite system prompts.",
+      "recommendation": "Serve /internal/admin only behind an identity-aware proxy; verify staff identity tokens in the backend."
+    },
+    {
+      "id": "R08", "component": "admin-console", "severity": "medium",
+      "title": "Break-glass admin uses a shared password without MFA",
+      "description": "Phishable, shared credential with no individual attribution to the most powerful console.",
+      "recommendation": "Hardware-key MFA, sealed credentials, alert on every use, rotate after use."
+    },
+    {
+      "id": "R09", "component": "auth-service", "severity": "high",
+      "title": "Shared HS256 JWT secret across services; 30-day tokens; no revocation",
+      "description": "Any service that can verify can also mint tokens for any user, so a single compromised service forges staff sessions. Long lifetimes and no revocation keep fired users in.",
+      "recommendation": "Asymmetric signing (ES256) by the auth service only with JWKS; 10-minute access tokens; revocation via IdP events; per-service audience."
+    },
+    {
+      "id": "R10", "component": "agent-orchestrator", "severity": "medium",
+      "title": "No authentication on service-to-service calls",
+      "description": "The VPC is treated as the trust boundary, so any foothold reaches every internal API.",
+      "recommendation": "mTLS with workload identity (SPIFFE), per-RPC authorization, default-deny network policies."
+    },
+    {
+      "id": "R11", "component": "tool-runner", "severity": "high",
+      "title": "CRM API key committed to the Git repository",
+      "description": "A long-lived production credential sits in deploy/config/integrations.yaml, visible to every engineer, CI system and clone, and stays in history forever.",
+      "recommendation": "Rotate immediately, move to a secrets manager with workload identity, purge history, enable secret scanning with push protection."
+    },
+    {
+      "id": "R12", "component": "ingestion-worker", "severity": "high",
+      "title": "Untrusted document parsing as root with a shared service account",
+      "description": "PDF/DOCX/HTML parsers are an RCE surface; the worker runs as root in-process on the same namespace, nodes and service account as tool-runner, so a malicious upload means lateral movement to platform-admin.",
+      "recommendation": "Sandboxed (gVisor/Firecracker), non-root, no-network parse jobs with a dedicated minimal identity in a separate node pool."
+    },
+    {
+      "id": "R13", "component": "observability", "severity": "high",
+      "title": "PII, card data and full prompts logged and sent to a third-party vendor with no retention limit",
+      "description": "INFO logs carry prompts, tool results, addresses and card last-4 to InsightCo with indefinite retention. This undermines the provider's zero-retention agreement.",
+      "recommendation": "Redact or tokenize PII before logs leave the service; tenant-scoped transcript store with 30-day retention; only redacted metrics to vendors under a DPA."
+    },
+    {
+      "id": "R14", "component": "support-widget", "severity": "medium",
+      "title": "Markdown image rendering enables zero-click exfiltration",
+      "description": "Injected instructions can make the model emit an image URL that carries secrets in the query string; the browser fetches it automatically.",
+      "recommendation": "Allowlist image hosts through an image proxy, set CSP img-src, rewrite unknown links."
+    },
+    {
+      "id": "R15", "component": "chat-gateway", "severity": "medium",
+      "title": "Denial of wallet: no rate limits or token budgets",
+      "description": "The embed key is public, so anyone can script unlimited sessions and 10-step tool loops.",
+      "recommendation": "Per-session/IP/tenant rate limits, token budgets, spend caps with alerts, bot challenges for anonymous sessions."
+    },
+    {
+      "id": "R16", "component": "observability", "severity": "medium",
+      "title": "Tool audit log is tamperable and lacks the acting principal",
+      "description": "tool-runner can rewrite its own logs, and entries don't record tenant, session or customer, so incidents can't be reconstructed.",
+      "recommendation": "Append-only audit store (separate account, object lock) with principal, session, tool, args hash, decision and policy version."
+    },
+    {
+      "id": "R17", "component": "agent-orchestrator", "severity": "medium",
+      "title": "No per-tool kill switch; beta launches with all tools on",
+      "description": "Redeploying in 20 minutes is too slow when an injection goes public.",
+      "recommendation": "Runtime kill switch per tool and tenant; staged rollout starting with read-only tools; gate state-changing tools on red-team results."
+    },
+    {
+      "id": "R18", "component": "retrieval-service", "severity": "medium",
+      "title": "Indexing past tickets leaks customer data and enables KB poisoning",
+      "description": "Resolved tickets contain other customers' PII and attacker-authored text; once indexed they are retrievable by any customer of the tenant and can poison answers.",
+      "recommendation": "Curated, redacted ticket-to-KB pipeline with approval; per-document ACLs and provenance metadata."
+    },
+    {
+      "id": "R19", "component": "admin-console", "severity": "medium",
+      "title": "Standing staff access to all tenant conversations",
+      "description": "Staff can view any tenant's data with no justification or just-in-time approval; insider risk and contract exposure.",
+      "recommendation": "JIT access tied to a ticket, time-boxed grants, tenant-visible access logs, masking by default."
+    }
+  ]
+}

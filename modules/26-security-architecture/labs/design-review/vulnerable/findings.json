@@ -1,0 +1,54 @@
+{
+  "reviewer": "checkbox reviewer (the review you do NOT want to write)",
+  "doc": "vulnerable/design-doc.md",
+  "findings": [
+    {
+      "id": "R1",
+      "title": "Upgrade to TLS 1.3",
+      "component": "chat-gateway",
+      "severity": "low",
+      "description": "The doc says TLS 1.2+. TLS 1.3 is faster and removes legacy cipher suites.",
+      "recommendation": "Enforce TLS 1.3 on the load balancer."
+    },
+    {
+      "id": "R2",
+      "title": "Put a WAF in front of the load balancer",
+      "component": "chat-gateway",
+      "severity": "medium",
+      "description": "A WAF will block common attacks such as SQL injection and XSS.",
+      "recommendation": "Enable the cloud provider's managed WAF rule set."
+    },
+    {
+      "id": "R3",
+      "title": "Improve the prompt injection classifier",
+      "component": "agent-orchestrator",
+      "severity": "medium",
+      "description": "94% block rate is too low. Aim for 99% before GA.",
+      "recommendation": "Fine-tune the classifier on more jailbreak examples."
+    },
+    {
+      "id": "R4",
+      "title": "Move the pen test before GA",
+      "component": "agent-orchestrator",
+      "severity": "low",
+      "description": "Testing after launch is too late.",
+      "recommendation": "Schedule the pen test for the beta."
+    },
+    {
+      "id": "R5",
+      "title": "Rotate the CRM key every 90 days",
+      "component": "tool-runner",
+      "severity": "low",
+      "description": "Keys should be rotated periodically.",
+      "recommendation": "Add a calendar reminder to rotate."
+    },
+    {
+      "id": "R6",
+      "title": "Add rate limiting",
+      "component": "chat-gateway",
+      "severity": "medium",
+      "description": "There is no rate limit on the chat endpoint; add one to prevent abuse.",
+      "recommendation": "Rate limit per IP."
+    }
+  ]
+}

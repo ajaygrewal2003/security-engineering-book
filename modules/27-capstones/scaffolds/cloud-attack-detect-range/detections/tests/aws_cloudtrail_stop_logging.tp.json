@@ -1,0 +1,6 @@
+[
+  {"eventVersion": "1.09", "eventSource": "cloudtrail.amazonaws.com", "eventName": "StopLogging",
+   "awsRegion": "us-east-1", "sourceIPAddress": "203.0.113.10", "userAgent": "stratus-red-team_8f1c",
+   "userIdentity": {"type": "IAMUser", "arn": "arn:aws:iam::111122223333:user/adr-leaky-ci", "userName": "adr-leaky-ci"},
+   "requestParameters": {"name": "adr-trail"}}
+]

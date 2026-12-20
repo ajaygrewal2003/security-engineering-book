@@ -1,0 +1,38 @@
+{
+  "version": 3,
+  "mode": "enforce",
+  "default": "deny",
+  "allowed_methods": ["initialize", "notifications/initialized", "ping", "tools/list", "tools/call"],
+  "deny_any_arg_patterns": [
+    "AKIA[0-9A-Z]{16}",
+    "AWS_SECRET_ACCESS_KEY",
+    "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+  ],
+  "tools": {
+    "search_docs": {
+      "allow": true,
+      "additional_args": false,
+      "args": {"query": {"required": true, "max_len": 200}}
+    },
+    "read_file": {
+      "allow": true,
+      "additional_args": false,
+      "args": {"path": {"required": true, "regex": "docs/[A-Za-z0-9_][A-Za-z0-9_./-]*", "deny_regex": "\\.\\.|//", "max_len": 200}}
+    },
+    "send_email": {
+      "allow": true,
+      "additional_args": false,
+      "args": {
+        "to": {"required": true, "regex": "[A-Za-z0-9._%+-]+@example\\.com"},
+        "subject": {"max_len": 200},
+        "body": {"required": true, "max_len": 5000}
+      },
+      "deny_arg_patterns": ["(?i)password\\s*="]
+    },
+    "shell_exec": {"allow": false}
+  },
+  "redact_result_patterns": [
+    "AWS_SECRET_ACCESS_KEY=\\S+",
+    "(?i)password=\\S+"
+  ]
+}

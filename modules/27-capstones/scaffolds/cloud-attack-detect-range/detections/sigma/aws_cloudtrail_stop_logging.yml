@@ -1,0 +1,29 @@
+title: AWS CloudTrail logging stopped or trail deleted
+id: 8b2f8a3e-3c4d-4b8e-9a51-26f0c0de0001
+status: experimental
+description: |
+  Detects StopLogging / DeleteTrail / UpdateTrail calls. Attackers disable audit logging to hide later
+  actions (ATT&CK T1562.008). Stratus: aws.defense-evasion.cloudtrail-stop, aws.defense-evasion.cloudtrail-delete
+references:
+  - https://attack.mitre.org/techniques/T1562/008/
+author: you
+date: 2026/12/20
+tags:
+  - attack.defense-evasion
+  - attack.t1562.008
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventSource: cloudtrail.amazonaws.com
+    eventName:
+      - StopLogging
+      - DeleteTrail
+      - UpdateTrail
+  filter_iac:
+    userIdentity.arn|endswith: ':role/terraform-deployer'
+  condition: selection and not filter_iac
+falsepositives:
+  - Planned trail maintenance by the IaC pipeline role (filtered above; keep the filter narrow)
+level: high

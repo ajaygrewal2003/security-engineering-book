@@ -1,0 +1,6 @@
+[
+  {"eventSource": "cloudtrail.amazonaws.com", "eventName": "DescribeTrails",
+   "userIdentity": {"type": "AssumedRole", "arn": "arn:aws:sts::111122223333:assumed-role/auditor/alice"}},
+  {"eventSource": "cloudtrail.amazonaws.com", "eventName": "UpdateTrail",
+   "userIdentity": {"type": "AssumedRole", "arn": "arn:aws:iam::111122223333:role/terraform-deployer"}}
+]

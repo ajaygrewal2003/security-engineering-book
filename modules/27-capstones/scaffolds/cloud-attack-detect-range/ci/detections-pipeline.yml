@@ -1,0 +1,54 @@
+# Example GitHub Actions workflow: copy to .github/workflows/ in YOUR capstone repo.
+# PR loop: lint + offline tests (free). Nightly loop: real detonation in the sandbox account.
+name: detections
+on:
+  pull_request:
+  schedule: [{cron: "17 3 * * *"}]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write          # OIDC to AWS: no long-lived keys in CI secrets
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pyyaml pysigma sigma-cli
+      - name: Lint Sigma rules
+        run: sigma check detections/sigma/
+      - name: Offline true-positive / benign tests
+        run: python3 detections/tests/run_offline.py
+
+  live:
+    if: github.event_name != 'pull_request'
+    needs: offline
+    runs-on: ubuntu-latest
+    environment: sandbox   # protected environment: required reviewers, sandbox account only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SANDBOX_DETONATION_ROLE_ARN }}
+          aws-region: us-east-1
+      - uses: hashicorp/setup-terraform@v3
+      - name: Build range
+        run: terraform -chdir=terraform init && terraform -chdir=terraform apply -auto-approve -var owner=ci
+      - name: Install Stratus Red Team
+        run: |
+          # pin a release and verify its checksum in your real pipeline
+          echo "install stratus-red-team here"
+      - name: Detonate, wait, assert, cleanup
+        run: |
+          set -euo pipefail
+          for t in aws.defense-evasion.cloudtrail-stop aws.persistence.iam-create-admin-user; do
+            stratus detonate "$t"
+            python3 ci/assert_detection.py --technique "$t" --timeout 900   # polls your log store
+            stratus cleanup "$t"
+          done
+      - name: Teardown
+        if: always()
+        run: terraform -chdir=terraform destroy -auto-approve -var owner=ci

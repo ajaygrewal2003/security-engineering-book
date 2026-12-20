@@ -1,0 +1,30 @@
+# Example layout only: adapt to your stack. Every port binds to 127.0.0.1.
+# Run the vulnerable stack on an isolated Docker network; never expose it to the internet.
+services:
+  idp:
+    image: quay.io/keycloak/keycloak:latest     # or your own minimal OIDC provider
+    command: start-dev
+    ports: ["127.0.0.1:23401:8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: change-me-lab-only
+  api:
+    build: ./app/api
+    ports: ["127.0.0.1:23400:8000"]
+    environment:
+      LLM_PROVIDER: mock          # tests always use MockLLM; switch to ollama for demos
+      VECTOR_URL: http://vectordb:6333
+    depends_on: [idp, vectordb]
+  vectordb:
+    image: qdrant/qdrant:latest
+    ports: ["127.0.0.1:23420:6333"]
+  mcp-files:
+    build: ./app/mcp-servers/files
+    ports: ["127.0.0.1:23410:8000"]
+  mcp-tickets:
+    build: ./app/mcp-servers/tickets
+    ports: ["127.0.0.1:23411:8000"]
+  # hardened branch adds: gateway (Capstone B), identity-broker, egress-proxy, sandbox runner
+networks:
+  default:
+    internal: false   # set true for the agent network in the hardened branch; route egress via proxy
