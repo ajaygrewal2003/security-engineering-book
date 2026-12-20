@@ -1,0 +1,25 @@
+{
+  "title": "Config-backup disclosure followed by admin API access (robust)",
+  "id": "c0ffee18-0003-4d2a-9b7e-robust000001",
+  "level": "high",
+  "description": "The attack-chain-flag exploit: the same client reads a served config/backup file (200), then hits an admin endpoint (200) within a few minutes. Correlate on the client IP (X-Forwarded-For). Matching is case-insensitive and tolerant of the query string the attacker appended, and the backup step requires a 200 so benign 404 scans and health checks stay silent. Precision comes from the SEQUENCE (same IP, backup-then-admin, in a window), not from any single noisy signal.",
+  "tags": ["attack.initial_access", "attack.t1190", "attack.credential_access", "attack.t1552.001", "attack.privilege_escalation"],
+  "logsource": {"product": "webapp", "service": "access"},
+  "falsepositives": ["A backup/export endpoint that is legitimately public AND legitimately followed by admin use from the same IP (allowlist that path or that service account)"],
+  "detection": {
+    "backup_read": {
+      "path|re": "(?i)/[^?]*\\.(bak|old|bkp|backup|save|swp|config)(\\?|$)",
+      "status": 200
+    },
+    "admin_access": {
+      "path|startswith": "/admin/",
+      "status": 200
+    }
+  },
+  "sequence": {
+    "steps": ["backup_read", "admin_access"],
+    "by": "src_ip|strip|lower",
+    "within_seconds": 600,
+    "timestamp": "ts"
+  }
+}

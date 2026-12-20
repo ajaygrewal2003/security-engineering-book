@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Lab 18c (purple team): the attack must EVADE the naive rule and be CAUGHT by the
+# robust rule, and the robust rule must stay silent on the benign corpus.
+set -u
+cd "$(dirname "$0")"
+PY=python3
+ok=1
+
+echo "== capture attacker telemetry by running lab 18a =="
+$PY exploit/capture.py || { echo "[warn] capture failed; using committed attack_access.jsonl"; [ -s exploit/attack_access.jsonl ] || { echo "[FAIL] no telemetry"; exit 1; }; }
+
+echo "== vulnerable (naive rule) =="
+if $PY exploit/evade.py vulnerable; then echo "[ok] attack evades the naive rule"; else echo "[FAIL] naive rule unexpectedly caught the attack"; ok=0; fi
+
+echo "== patched (robust rule) =="
+if $PY exploit/evade.py patched; then echo "[FAIL] attack still evades the robust rule"; ok=0; else echo "[ok] robust rule catches the attack chain"; fi
+
+echo "== false-positive check on benign corpus =="
+n=$($PY engine.py --rules patched/rules --logs data/benign_access.jsonl | wc -l)
+if [ "$n" -eq 0 ]; then echo "[ok] 0 alerts on benign corpus"; else echo "[FAIL] $n false positives:"; $PY engine.py --rules patched/rules --logs data/benign_access.jsonl; ok=0; fi
+
+[ $ok -eq 1 ] && { echo "PASS"; exit 0; } || { echo "TEST FAILED"; exit 1; }

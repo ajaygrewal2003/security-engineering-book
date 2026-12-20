@@ -1,0 +1,22 @@
+{
+  "title": "Config-backup disclosure followed by admin API access (naive)",
+  "id": "c0ffee18-0003-4d2a-9b7e-naive0000001",
+  "level": "high",
+  "description": "A first-draft rule written by copying literals out of one example event: the exact path '/config.bak' (no query string), compared case-sensitively, with no requirement that it succeeded. It misses the real exploit because the attacker fetched '/config.bak?cb=1734' -- same resource, different string -- so the exact-match backup step never fires and the sequence never starts.",
+  "tags": ["attack.initial_access", "attack.t1190"],
+  "logsource": {"product": "webapp", "service": "access"},
+  "detection": {
+    "backup_read": {
+      "path|cased": "/config.bak"
+    },
+    "admin_access": {
+      "path|cased": "/admin/flag"
+    }
+  },
+  "sequence": {
+    "steps": ["backup_read", "admin_access"],
+    "by": "src_ip",
+    "within_seconds": 600,
+    "timestamp": "ts"
+  }
+}

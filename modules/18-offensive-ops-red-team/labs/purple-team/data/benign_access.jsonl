@@ -1,0 +1,16 @@
+{"ts": "2026-12-10T10:00:01.100Z", "src_ip": "192.0.2.10", "method": "GET", "path": "/", "status": 200, "session": null, "user_agent": "Mozilla/5.0"}
+{"ts": "2026-12-10T10:00:03.200Z", "src_ip": "192.0.2.10", "method": "GET", "path": "/login", "status": 200, "session": null, "user_agent": "Mozilla/5.0"}
+{"ts": "2026-12-10T10:00:04.000Z", "src_ip": "192.0.2.11", "method": "GET", "path": "/index.html", "status": 200, "session": null, "user_agent": "Mozilla/5.0"}
+{"ts": "2026-12-10T10:00:05.500Z", "src_ip": "192.0.2.11", "method": "GET", "path": "/style.css", "status": 200, "session": null, "user_agent": "Mozilla/5.0"}
+{"ts": "2026-12-10T10:00:10.000Z", "src_ip": "192.0.2.50", "method": "GET", "path": "/admin/health", "status": 200, "session": "monitor", "user_agent": "statuscheck/2.1"}
+{"ts": "2026-12-10T10:01:10.000Z", "src_ip": "192.0.2.50", "method": "GET", "path": "/admin/health", "status": 200, "session": "monitor", "user_agent": "statuscheck/2.1"}
+{"ts": "2026-12-10T10:02:10.000Z", "src_ip": "192.0.2.50", "method": "GET", "path": "/admin/health", "status": 200, "session": "monitor", "user_agent": "statuscheck/2.1"}
+{"ts": "2026-12-10T10:00:20.000Z", "src_ip": "192.0.2.99", "method": "GET", "path": "/config.bak", "status": 404, "session": null, "user_agent": "scanbot/0.9"}
+{"ts": "2026-12-10T10:00:21.000Z", "src_ip": "192.0.2.99", "method": "GET", "path": "/backup.old", "status": 404, "session": null, "user_agent": "scanbot/0.9"}
+{"ts": "2026-12-10T10:00:22.000Z", "src_ip": "192.0.2.99", "method": "GET", "path": "/admin/flag", "status": 401, "session": null, "user_agent": "scanbot/0.9"}
+{"ts": "2026-12-10T10:00:30.000Z", "src_ip": "192.0.2.60", "method": "GET", "path": "/reports/export.backup", "status": 200, "session": "backup-svc", "user_agent": "backup-agent/4.0"}
+{"ts": "2026-12-10T10:00:40.000Z", "src_ip": "192.0.2.80", "method": "GET", "path": "/templates/app.config", "status": 200, "session": "editor", "user_agent": "Mozilla/5.0"}
+{"ts": "2026-12-10T10:00:55.000Z", "src_ip": "192.0.2.70", "method": "GET", "path": "/admin/flag", "status": 200, "session": "admin", "user_agent": "Mozilla/5.0"}
+{"ts": "2026-12-10T10:01:05.000Z", "src_ip": "192.0.2.70", "method": "GET", "path": "/admin/users", "status": 200, "session": "admin", "user_agent": "Mozilla/5.0"}
+{"ts": "2026-12-10T10:01:30.000Z", "src_ip": "198.51.100.5", "method": "GET", "path": "/", "status": 200, "session": null, "user_agent": "Mozilla/5.0"}
+{"ts": "2026-12-10T10:02:00.000Z", "src_ip": "192.0.2.10", "method": "GET", "path": "/favicon.ico", "status": 404, "session": null, "user_agent": "Mozilla/5.0"}
