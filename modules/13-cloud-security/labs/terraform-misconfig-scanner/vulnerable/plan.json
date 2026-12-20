@@ -1,0 +1,491 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.5",
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_s3_bucket.exports",
+          "mode": "managed",
+          "type": "aws_s3_bucket",
+          "name": "exports",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "bucket": "acme-customer-exports",
+            "force_destroy": false,
+            "tags": {
+              "data": "customer-pii"
+            }
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_s3_bucket_public_access_block.exports",
+          "mode": "managed",
+          "type": "aws_s3_bucket_public_access_block",
+          "name": "exports",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "block_public_acls": false,
+            "block_public_policy": false,
+            "ignore_public_acls": false,
+            "restrict_public_buckets": false
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_s3_bucket_policy.exports",
+          "mode": "managed",
+          "type": "aws_s3_bucket_policy",
+          "name": "exports",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"PublicReadForPartners\", \"Effect\": \"Allow\", \"Principal\": \"*\", \"Action\": \"s3:GetObject\", \"Resource\": \"arn:aws:s3:::acme-customer-exports/*\"}]}"
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_iam_policy.ci_deploy",
+          "mode": "managed",
+          "type": "aws_iam_policy",
+          "name": "ci_deploy",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "name": "ci-deploy",
+            "path": "/",
+            "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"DeployEverything\", \"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}",
+            "tags": null
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_iam_role.ci_deploy",
+          "mode": "managed",
+          "type": "aws_iam_role",
+          "name": "ci_deploy",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "name": "ci-deploy",
+            "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Federated\": \"arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com\"}, \"Action\": \"sts:AssumeRoleWithWebIdentity\", \"Condition\": {\"StringLike\": {\"token.actions.githubusercontent.com:sub\": \"repo:acme/*\"}}}]}",
+            "max_session_duration": 3600
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_iam_role_policy_attachment.ci_deploy",
+          "mode": "managed",
+          "type": "aws_iam_role_policy_attachment",
+          "name": "ci_deploy",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "role": "ci-deploy"
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_instance.web",
+          "mode": "managed",
+          "type": "aws_instance",
+          "name": "web",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "ami": "ami-0abcdef1234567890",
+            "instance_type": "t3.micro",
+            "metadata_options": [
+              {
+                "http_endpoint": "enabled",
+                "http_tokens": "optional",
+                "http_put_response_hop_limit": 2
+              }
+            ]
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_security_group.web",
+          "mode": "managed",
+          "type": "aws_security_group",
+          "name": "web",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "name": "web",
+            "ingress": [
+              {
+                "from_port": 443,
+                "to_port": 443,
+                "protocol": "tcp",
+                "cidr_blocks": [
+                  "0.0.0.0/0"
+                ],
+                "ipv6_cidr_blocks": [],
+                "description": "https"
+              },
+              {
+                "from_port": 22,
+                "to_port": 22,
+                "protocol": "tcp",
+                "cidr_blocks": [
+                  "0.0.0.0/0"
+                ],
+                "ipv6_cidr_blocks": [],
+                "description": "ssh"
+              }
+            ]
+          },
+          "sensitive_values": {}
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "aws_s3_bucket.exports",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "exports",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "acme-customer-exports",
+          "force_destroy": false,
+          "tags": {
+            "data": "customer-pii"
+          }
+        },
+        "after_unknown": {
+          "id": true,
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_public_access_block.exports",
+      "mode": "managed",
+      "type": "aws_s3_bucket_public_access_block",
+      "name": "exports",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "block_public_acls": false,
+          "block_public_policy": false,
+          "ignore_public_acls": false,
+          "restrict_public_buckets": false
+        },
+        "after_unknown": {
+          "id": true,
+          "arn": true,
+          "bucket": true
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket_policy.exports",
+      "mode": "managed",
+      "type": "aws_s3_bucket_policy",
+      "name": "exports",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"PublicReadForPartners\", \"Effect\": \"Allow\", \"Principal\": \"*\", \"Action\": \"s3:GetObject\", \"Resource\": \"arn:aws:s3:::acme-customer-exports/*\"}]}"
+        },
+        "after_unknown": {
+          "id": true,
+          "arn": true,
+          "bucket": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_policy.ci_deploy",
+      "mode": "managed",
+      "type": "aws_iam_policy",
+      "name": "ci_deploy",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "ci-deploy",
+          "path": "/",
+          "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Sid\": \"DeployEverything\", \"Effect\": \"Allow\", \"Action\": \"*\", \"Resource\": \"*\"}]}",
+          "tags": null
+        },
+        "after_unknown": {
+          "id": true,
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_role.ci_deploy",
+      "mode": "managed",
+      "type": "aws_iam_role",
+      "name": "ci_deploy",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "ci-deploy",
+          "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Federated\": \"arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com\"}, \"Action\": \"sts:AssumeRoleWithWebIdentity\", \"Condition\": {\"StringLike\": {\"token.actions.githubusercontent.com:sub\": \"repo:acme/*\"}}}]}",
+          "max_session_duration": 3600
+        },
+        "after_unknown": {
+          "id": true,
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_iam_role_policy_attachment.ci_deploy",
+      "mode": "managed",
+      "type": "aws_iam_role_policy_attachment",
+      "name": "ci_deploy",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "role": "ci-deploy"
+        },
+        "after_unknown": {
+          "id": true,
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_instance.web",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "web",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "ami": "ami-0abcdef1234567890",
+          "instance_type": "t3.micro",
+          "metadata_options": [
+            {
+              "http_endpoint": "enabled",
+              "http_tokens": "optional",
+              "http_put_response_hop_limit": 2
+            }
+          ]
+        },
+        "after_unknown": {
+          "id": true,
+          "arn": true
+        }
+      }
+    },
+    {
+      "address": "aws_security_group.web",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "web",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "name": "web",
+          "ingress": [
+            {
+              "from_port": 443,
+              "to_port": 443,
+              "protocol": "tcp",
+              "cidr_blocks": [
+                "0.0.0.0/0"
+              ],
+              "ipv6_cidr_blocks": [],
+              "description": "https"
+            },
+            {
+              "from_port": 22,
+              "to_port": 22,
+              "protocol": "tcp",
+              "cidr_blocks": [
+                "0.0.0.0/0"
+              ],
+              "ipv6_cidr_blocks": [],
+              "description": "ssh"
+            }
+          ]
+        },
+        "after_unknown": {
+          "id": true,
+          "arn": true
+        }
+      }
+    }
+  ],
+  "configuration": {
+    "provider_config": {
+      "aws": {
+        "name": "aws",
+        "full_name": "registry.terraform.io/hashicorp/aws",
+        "expressions": {
+          "region": {
+            "constant_value": "us-east-1"
+          }
+        }
+      }
+    },
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_s3_bucket.exports",
+          "mode": "managed",
+          "type": "aws_s3_bucket",
+          "name": "exports",
+          "provider_config_key": "aws",
+          "expressions": {
+            "bucket": {
+              "constant_value": "acme-customer-exports"
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_s3_bucket_public_access_block.exports",
+          "mode": "managed",
+          "type": "aws_s3_bucket_public_access_block",
+          "name": "exports",
+          "provider_config_key": "aws",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "aws_s3_bucket.exports.id",
+                "aws_s3_bucket.exports"
+              ]
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_s3_bucket_policy.exports",
+          "mode": "managed",
+          "type": "aws_s3_bucket_policy",
+          "name": "exports",
+          "provider_config_key": "aws",
+          "expressions": {
+            "bucket": {
+              "references": [
+                "aws_s3_bucket.exports.id",
+                "aws_s3_bucket.exports"
+              ]
+            },
+            "policy": {}
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_iam_policy.ci_deploy",
+          "mode": "managed",
+          "type": "aws_iam_policy",
+          "name": "ci_deploy",
+          "provider_config_key": "aws",
+          "expressions": {
+            "name": {
+              "constant_value": "ci-deploy"
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_iam_role.ci_deploy",
+          "mode": "managed",
+          "type": "aws_iam_role",
+          "name": "ci_deploy",
+          "provider_config_key": "aws",
+          "expressions": {
+            "name": {
+              "constant_value": "ci-deploy"
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_iam_role_policy_attachment.ci_deploy",
+          "mode": "managed",
+          "type": "aws_iam_role_policy_attachment",
+          "name": "ci_deploy",
+          "provider_config_key": "aws",
+          "expressions": {
+            "role": {
+              "references": [
+                "aws_iam_role.ci_deploy.name",
+                "aws_iam_role.ci_deploy"
+              ]
+            },
+            "policy_arn": {
+              "references": [
+                "aws_iam_policy.ci_deploy.arn",
+                "aws_iam_policy.ci_deploy"
+              ]
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_instance.web",
+          "mode": "managed",
+          "type": "aws_instance",
+          "name": "web",
+          "provider_config_key": "aws",
+          "expressions": {
+            "ami": {
+              "constant_value": "ami-0abcdef1234567890"
+            }
+          },
+          "schema_version": 0
+        },
+        {
+          "address": "aws_security_group.web",
+          "mode": "managed",
+          "type": "aws_security_group",
+          "name": "web",
+          "provider_config_key": "aws",
+          "expressions": {
+            "name": {
+              "constant_value": "web"
+            }
+          },
+          "schema_version": 0
+        }
+      ]
+    }
+  }
+}

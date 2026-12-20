@@ -1,0 +1,25 @@
+# How the patched webhook is registered on a real cluster (see LAB.md "real cluster").
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: pod-escape-guard
+webhooks:
+  - name: pod-escape-guard.security.acme.io
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Fail                 # fail CLOSED if the webhook is down
+    timeoutSeconds: 5
+    matchPolicy: Equivalent
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+    namespaceSelector:                  # exemptions live HERE, owned by cluster admins
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: ["pod-escape-guard"]  # the webhook's own namespace (avoid deadlock)
+    clientConfig:
+      service: { name: pod-escape-guard, namespace: pod-escape-guard, path: /validate, port: 443 }
+      caBundle: "<base64 CA that signed the webhook's serving cert>"

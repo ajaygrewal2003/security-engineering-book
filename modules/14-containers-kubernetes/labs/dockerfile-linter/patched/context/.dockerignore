@@ -1,0 +1,5 @@
+# Default-deny build context: only what the image needs gets sent to the builder.
+*
+!package.json
+!package-lock.json
+!src/

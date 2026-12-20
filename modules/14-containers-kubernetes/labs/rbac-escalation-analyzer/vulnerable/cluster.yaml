@@ -1,0 +1,112 @@
+# VULNERABLE cluster state (what `kubectl get ns,sa,role,rolebinding,clusterrole,clusterrolebinding,deploy,secret -A -o yaml` would show, trimmed)
+# Story: the internet-facing `frontend` Deployment "needs to restart its own pods and read its TLS secret",
+# so someone gave its ServiceAccount a broad Role. The namespace has no Pod Security Admission labels.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: web
+  labels: {}                       # <-- no pod-security.kubernetes.io/enforce => privileged pods allowed
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ci
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: frontend
+  namespace: web                   # automountServiceAccountToken defaults to true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: frontend-self-manage
+  namespace: web
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "create", "delete"]      # <-- create pods
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list"]                                    # <-- every secret in the namespace
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: frontend-self-manage
+  namespace: web
+subjects:
+  - kind: ServiceAccount
+    name: frontend
+    namespace: web
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: frontend-self-manage
+---
+# A deploy bot that lives in `web` and uses a legacy, never-expiring token Secret
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deploy-bot
+  namespace: web
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: deploy-bot-token
+  namespace: web
+  annotations:
+    kubernetes.io/service-account.name: deploy-bot
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: deployer
+rules:
+  - apiGroups: ["", "apps"]
+    resources: ["*"]
+    verbs: ["*"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterrolebindings", "rolebindings"]
+    verbs: ["create", "update"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    verbs: ["bind"]                                            # <-- can bind ANY clusterrole, incl. cluster-admin
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: deploy-bot
+subjects:
+  - kind: ServiceAccount
+    name: deploy-bot
+    namespace: web
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: deployer
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: web
+  labels:
+    security.lab/internet-facing: "true"
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: frontend } }
+  template:
+    metadata: { labels: { app: frontend } }
+    spec:
+      serviceAccountName: frontend
+      containers:
+        - name: web
+          image: ghcr.io/acme/frontend:1.4.2
+          ports: [ { containerPort: 8080 } ]
