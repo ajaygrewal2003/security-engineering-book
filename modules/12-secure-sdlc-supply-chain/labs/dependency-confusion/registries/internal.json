@@ -1,0 +1,13 @@
+{
+  "name": "internal",
+  "url": "https://npm.internal.acme.example/",
+  "note": "Acme's private registry. Only Acme CI can publish here.",
+  "packages": {
+    "acme-billing-utils": {
+      "1.4.2": {"content": "exports.invoice = (o) => ({id: o.id, total: o.total}); // acme internal v1.4.2", "scripts": {}}
+    },
+    "@acme/billing-utils": {
+      "1.4.2": {"content": "exports.invoice = (o) => ({id: o.id, total: o.total}); // acme internal v1.4.2", "scripts": {}}
+    }
+  }
+}

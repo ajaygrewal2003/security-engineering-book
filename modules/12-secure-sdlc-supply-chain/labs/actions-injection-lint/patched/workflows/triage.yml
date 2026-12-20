@@ -1,0 +1,39 @@
+# Issue triage bot, patched.
+name: issue-triage
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created]
+
+permissions: {}                   # nothing by default; each job asks for what it needs
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write               # the only scope this job needs
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Pinned to a full commit SHA; the comment records the tag for humans and Dependabot.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Label by title
+        # Untrusted values enter as environment variables: data, never script text.
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          echo "New issue: $TITLE"
+          if [[ "$TITLE" == *crash* ]]; then
+            gh issue edit "$NUMBER" --add-label bug
+          fi
+      - name: Echo comment
+        if: github.event_name == 'issue_comment'
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: printf '%s\n' "$BODY" >> triage.log

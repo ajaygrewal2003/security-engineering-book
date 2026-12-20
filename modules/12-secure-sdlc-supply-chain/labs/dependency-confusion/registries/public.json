@@ -1,0 +1,14 @@
+{
+  "name": "public",
+  "url": "https://registry.npmjs.example/",
+  "note": "The public registry. Anyone can publish any name that is not taken yet.",
+  "packages": {
+    "left-pad": {
+      "1.2.0": {"content": "module.exports = function leftPad(s, n, c) { /* v1.2.0 */ };", "scripts": {}},
+      "1.3.0": {"content": "module.exports = function leftPad(s, n, c) { /* v1.3.0 */ };", "scripts": {}}
+    },
+    "express": {
+      "4.21.2": {"content": "/* express 4.21.2 */", "scripts": {}}
+    }
+  }
+}

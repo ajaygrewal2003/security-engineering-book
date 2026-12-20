@@ -1,0 +1,7 @@
+{
+  "comment": "Like .npmrc `@acme:registry=https://npm.internal.acme.example/` plus `npm ci --ignore-scripts`: each name has exactly ONE registry that may serve it.",
+  "scopes": {"@acme/": "internal"},
+  "default_registry": "public",
+  "run_install_scripts": false,
+  "allow_scripts": []
+}

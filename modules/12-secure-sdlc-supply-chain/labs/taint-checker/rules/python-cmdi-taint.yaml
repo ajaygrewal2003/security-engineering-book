@@ -1,0 +1,36 @@
+# Semgrep taint-mode equivalent of taint_check.py's CMDI rule.
+rules:
+  - id: python-cmdi-taint
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      User-controlled data reaches a shell. Use an argv list without shell=True
+      (subprocess.run(["ping", "-c", "1", "--", host])) and validate the value.
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+      - pattern: request.args
+      - pattern: request.form
+      - pattern: input(...)
+    pattern-sanitizers:
+      - pattern: shlex.quote(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: os.system($CMD)
+              - pattern: os.popen($CMD, ...)
+              - pattern: subprocess.getoutput($CMD)
+              - pattern: subprocess.$FN($CMD, ..., shell=True, ...)
+          - focus-metavariable: $CMD
+
+  # Not taint mode: a plain structural pattern. Noisier (flags constant commands too), but it
+  # needs no source modelling at all, which is why teams often start with rules like this.
+  - id: python-subprocess-shell-true
+    languages: [python]
+    severity: WARNING
+    message: subprocess called with shell=True and a non-literal command. Prefer an argv list.
+    patterns:
+      - pattern: subprocess.$FN($CMD, ..., shell=True, ...)
+      - pattern-not: subprocess.$FN("...", ..., shell=True, ...)

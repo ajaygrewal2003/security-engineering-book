@@ -1,0 +1,29 @@
+# Issue triage bot. INTENTIONALLY VULNERABLE.
+name: issue-triage
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created]
+
+permissions: write-all            # BUG: every scope, for a job that only labels issues
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4                 # BUG: mutable tag
+      - name: Label by title
+        # BUG: the title is pasted into the script text before bash ever runs
+        run: |
+          echo "New issue: ${{ github.event.issue.title }}"
+          if [[ "${{ github.event.issue.title }}" == *crash* ]]; then
+            gh issue edit "${{ github.event.issue.number }}" --add-label bug
+          fi
+      - name: Echo comment
+        if: github.event_name == 'issue_comment'
+        run: echo '${{ github.event.comment.body }}' >> triage.log   # BUG: same, single quotes don't help

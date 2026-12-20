@@ -1,0 +1,28 @@
+# Build a preview for every PR, including PRs from forks. INTENTIONALLY VULNERABLE.
+name: pr-preview
+
+on:
+  pull_request_target:            # runs in the BASE repo's context: secrets + write token
+    types: [opened, synchronize]
+
+jobs:
+  preview:
+    runs-on: [self-hosted, linux]                 # BUG: persistent runner reachable from fork PRs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}    # BUG: checks out the attacker's code
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Changed files
+        id: changed
+        uses: tj-actions/changed-files@v45        # BUG: tag; this exact tag was repointed in March 2025
+      - name: Build
+        run: |
+          npm ci                                  # runs the fork's install scripts...
+          npm run build                           # ...and the fork's package.json "build"
+        env:
+          DEPLOY_TOKEN: ${{ secrets.PREVIEW_DEPLOY_TOKEN }}
+      - name: Announce
+        run: echo "Preview for branch ${{ github.head_ref }} by ${{ github.event.pull_request.user.login }}"

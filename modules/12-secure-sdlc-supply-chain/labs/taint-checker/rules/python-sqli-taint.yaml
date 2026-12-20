@@ -1,0 +1,39 @@
+# Semgrep taint-mode equivalent of taint_check.py's SQLI rule.
+#   semgrep --config rules/python-sqli-taint.yaml vulnerable/ patched/
+#   semgrep --test rules/          (runs the annotated python-sqli-taint.py fixture)
+rules:
+  - id: python-sqli-taint
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      User-controlled data reaches the SQL text of $SINK. Pass values as bound parameters
+      (db.execute("... WHERE a = ?", (value,))) and map identifiers through an allowlist.
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+      references:
+        - https://semgrep.dev/docs/writing-rules/data-flow/taint-mode
+    pattern-sources:
+      - pattern: flask.request.$ATTR
+      - pattern: request.args
+      - pattern: request.form
+      - pattern: input(...)
+    pattern-sanitizers:
+      - pattern: int(...)
+      - pattern: float(...)
+      # A lookup in a dict of constants returns one of *our* strings.
+      - patterns:
+          - pattern-either:
+              - pattern: $ALLOW.get(...)
+              - pattern: $ALLOW[...]
+          - metavariable-regex:
+              metavariable: $ALLOW
+              regex: ^[A-Z][A-Z0-9_]*$
+    pattern-sinks:
+      # Only the FIRST argument (the SQL text) is a sink. The parameter tuple is not.
+      - patterns:
+          - pattern: $CUR.$SINK($QUERY, ...)
+          - metavariable-regex:
+              metavariable: $SINK
+              regex: ^(execute|executemany|executescript)$
+          - focus-metavariable: $QUERY

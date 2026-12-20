@@ -1,0 +1,5 @@
+{
+  "comment": "Like `pip install --extra-index-url` or an npm/Artifactory virtual repo that merges internal + public: every registry is searched for every name, best version wins.",
+  "registries": ["internal", "public"],
+  "run_install_scripts": true
+}
