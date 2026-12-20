@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Lab 05.2: the padding-oracle attack recovers the secret from vulnerable/, and the
+# AEAD patched/ gives no oracle (attack fails).
+set -u
+cd "$(dirname "$0")"
+VENV=$(mktemp -d); trap 'rm -rf "$VENV"' EXIT
+python3 -m venv "$VENV/v" >/dev/null 2>&1 || { echo "venv failed"; exit 1; }
+"$VENV/v/bin/pip" -q install -r common/requirements.txt >/dev/null 2>&1 || { echo "pip install failed"; exit 1; }
+PY="$VENV/v/bin/python"
+
+echo "== vulnerable =="; $PY exploit/attack.py vulnerable; v=$?
+echo "== patched =="
+out=$($PY exploit/attack.py patched 2>&1); p=$?
+echo "$out" | sed 's/^/  /'
+echo "$out" | grep -q "EXPLOIT FAILED" && pfail=0 || pfail=1
+if [ $v -eq 0 ] && [ $pfail -eq 0 ]; then echo "PASS"; exit 0; fi
+echo "FAIL (vulnerable rc=$v, patched rc=$p)"; exit 1

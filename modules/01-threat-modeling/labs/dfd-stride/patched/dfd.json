@@ -1,0 +1,280 @@
+{
+  "name": "ShareBox v2 - after threat-model review (fixed)",
+  "zones": [
+    {
+      "id": "internet",
+      "trust": 0,
+      "desc": "browsers, anonymous link recipients"
+    },
+    {
+      "id": "llm_vendor",
+      "trust": 2,
+      "desc": "third-party model API"
+    },
+    {
+      "id": "edge",
+      "trust": 4,
+      "desc": "public load balancer + API tier"
+    },
+    {
+      "id": "app",
+      "trust": 6,
+      "desc": "private workers in the VPC"
+    },
+    {
+      "id": "data",
+      "trust": 8,
+      "desc": "databases and buckets"
+    }
+  ],
+  "elements": [
+    {
+      "id": "user",
+      "type": "external_entity",
+      "zone": "internet",
+      "name": "Signed-in user"
+    },
+    {
+      "id": "link_visitor",
+      "type": "external_entity",
+      "zone": "internet",
+      "name": "Share-link visitor"
+    },
+    {
+      "id": "web_api",
+      "type": "process",
+      "zone": "edge",
+      "name": "Web/API service",
+      "controls": [
+        "authn",
+        "authz",
+        "input_validation",
+        "rate_limiting",
+        "audit_log",
+        "least_privilege"
+      ]
+    },
+    {
+      "id": "share_svc",
+      "type": "process",
+      "zone": "edge",
+      "name": "Public share-link service",
+      "controls": [
+        "authn",
+        "authz",
+        "rate_limiting",
+        "input_validation",
+        "least_privilege",
+        "audit_log"
+      ]
+    },
+    {
+      "id": "summarizer",
+      "type": "process",
+      "zone": "app",
+      "name": "AI summarizer worker",
+      "llm": true,
+      "tools": [
+        "read_file"
+      ],
+      "controls": [
+        "authn",
+        "authz",
+        "input_validation",
+        "audit_log",
+        "rate_limiting",
+        "least_privilege",
+        "tenant_isolated_retrieval"
+      ],
+      "notes": "read_file is scoped to the job's tenant via a per-job downscoped token; no email/http tools; egress only to llm_api"
+    },
+    {
+      "id": "llm_api",
+      "type": "external_entity",
+      "zone": "llm_vendor",
+      "name": "LLM provider API"
+    },
+    {
+      "id": "metadata_db",
+      "type": "data_store",
+      "zone": "data",
+      "name": "Metadata DB (Postgres)",
+      "sensitivity": "confidential",
+      "controls": [
+        "access_control",
+        "encryption_at_rest",
+        "backups"
+      ]
+    },
+    {
+      "id": "object_store",
+      "type": "data_store",
+      "zone": "data",
+      "name": "File bucket (all tenants)",
+      "sensitivity": "restricted",
+      "controls": [
+        "access_control",
+        "encryption_at_rest",
+        "backups"
+      ]
+    },
+    {
+      "id": "audit_store",
+      "type": "data_store",
+      "zone": "data",
+      "name": "Audit log",
+      "is_log": true,
+      "sensitivity": "internal",
+      "controls": [
+        "access_control",
+        "encryption_at_rest",
+        "backups",
+        "append_only"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "f01",
+      "from": "user",
+      "to": "web_api",
+      "name": "upload/download/summarize request",
+      "protocol": "https",
+      "authn": "session",
+      "encrypted": true,
+      "authz": true,
+      "rate_limited": true,
+      "data": [
+        "credentials",
+        "files"
+      ],
+      "sensitivity": "confidential"
+    },
+    {
+      "id": "f02",
+      "from": "web_api",
+      "to": "user",
+      "name": "API responses",
+      "protocol": "https",
+      "authn": "session",
+      "encrypted": true,
+      "data": [
+        "files",
+        "summaries"
+      ]
+    },
+    {
+      "id": "f03",
+      "from": "link_visitor",
+      "to": "share_svc",
+      "name": "GET /s/<128-bit random token, expiring>",
+      "protocol": "https",
+      "authn": "signed_url",
+      "encrypted": true,
+      "rate_limited": true,
+      "data": [
+        "share id"
+      ]
+    },
+    {
+      "id": "f04",
+      "from": "share_svc",
+      "to": "object_store",
+      "name": "fetch shared file",
+      "protocol": "https",
+      "authn": "iam",
+      "encrypted": true
+    },
+    {
+      "id": "f05",
+      "from": "object_store",
+      "to": "share_svc",
+      "name": "shared file bytes",
+      "protocol": "https",
+      "authn": "iam",
+      "encrypted": true,
+      "sensitivity": "restricted"
+    },
+    {
+      "id": "f06",
+      "from": "web_api",
+      "to": "object_store",
+      "name": "store/read files",
+      "protocol": "https",
+      "authn": "iam",
+      "encrypted": true
+    },
+    {
+      "id": "f07",
+      "from": "web_api",
+      "to": "metadata_db",
+      "name": "SQL",
+      "protocol": "postgres+tls",
+      "authn": "token",
+      "encrypted": true
+    },
+    {
+      "id": "f08",
+      "from": "web_api",
+      "to": "summarizer",
+      "name": "summarize job (internal queue)",
+      "protocol": "redis+tls (per-service ACL)",
+      "authn": "mtls",
+      "encrypted": true,
+      "untrusted_content": true,
+      "data": [
+        "file id",
+        "tenant id"
+      ]
+    },
+    {
+      "id": "f09",
+      "from": "object_store",
+      "to": "summarizer",
+      "name": "document text",
+      "protocol": "https",
+      "authn": "iam",
+      "encrypted": true,
+      "untrusted_content": true,
+      "sensitivity": "restricted"
+    },
+    {
+      "id": "f10",
+      "from": "summarizer",
+      "to": "llm_api",
+      "name": "prompt + document",
+      "protocol": "https",
+      "authn": "token",
+      "encrypted": true,
+      "sensitivity": "restricted"
+    },
+    {
+      "id": "f11",
+      "from": "llm_api",
+      "to": "summarizer",
+      "name": "completion + tool calls",
+      "protocol": "https",
+      "authn": "token",
+      "encrypted": true,
+      "untrusted_content": true
+    },
+    {
+      "id": "f12",
+      "from": "summarizer",
+      "to": "metadata_db",
+      "name": "save summary",
+      "protocol": "postgres+tls",
+      "authn": "token",
+      "encrypted": true
+    },
+    {
+      "id": "f13",
+      "from": "web_api",
+      "to": "audit_store",
+      "name": "audit events",
+      "protocol": "https",
+      "authn": "iam",
+      "encrypted": true
+    }
+  ]
+}
