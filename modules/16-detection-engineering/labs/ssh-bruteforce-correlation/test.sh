@@ -4,6 +4,8 @@
 set -u
 cd "$(dirname "$0")"
 PY=${PYTHON:-python3}
+# The .log fixtures are gitignored (*.log), so generate them; the generator is deterministic.
+$PY data/make_logs.py >/dev/null || { echo "[FAIL] could not generate logs"; exit 1; }
 ok=1
 echo "== vulnerable =="
 $PY exploit/evade.py vulnerable && echo "[ok] attack evades naive detector" || { echo "[FAIL] naive detector caught it"; ok=0; }
