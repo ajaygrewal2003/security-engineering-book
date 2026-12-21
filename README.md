@@ -30,7 +30,7 @@ Every module pairs deep mechanics with **runnable labs**. You exploit a vulnerab
 
 ## How to use this book
 
-1. **Set up the lab environment first:** [`00-setup/README.md`](00-setup/README.md).
+1. **Set up the lab environment first:** [`00-setup/README.md`](00-setup/README.md). **On a Mac?** Use [`00-setup/macos.md`](00-setup/macos.md): a Linux VM, plus a one-command x86-64 lab container (`make lab-shell`). You learn everything, Linux included.
 2. **Go in order through Parts I and II.** Everything after depends on them. Parts III, IV and V can run in parallel once Part II is done. If you're aiming at AI security, start Part V right after Module 12.
 3. **For each module, work through this loop:**
    ```
@@ -102,6 +102,7 @@ Every module pairs deep mechanics with **runnable labs**. You exploit a vulnerab
 - [AI security startup gaps & wedges](appendix/startup-gaps.md)
 - [Resources: books, papers, CTFs, practice ranges](appendix/resources.md)
 - [Glossary](appendix/glossary.md)
+- [macOS security (bonus): fleet, detection and IR skills for Mac-heavy companies](appendix/macos-security.md)
 
 ## Repository conventions
 See [`CONVENTIONS.md`](CONVENTIONS.md). AI labs use [`shared/llm.py`](shared/llm.py). Its deterministic, deliberately gullible `MockLLM` makes the attacks reproducible, and it forces every defense to sit **outside** the model, which is the lesson.

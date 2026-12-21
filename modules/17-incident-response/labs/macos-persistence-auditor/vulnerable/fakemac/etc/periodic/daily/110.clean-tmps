@@ -1,0 +1,3 @@
+#!/bin/sh
+# lab stub of the stock periodic script (mentions /tmp but never executes from it)
+find -x /tmp -type f -atime +3 -delete

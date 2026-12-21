@@ -1,0 +1,31 @@
+# Lab environment for the whole book: x86-64 (amd64) Ubuntu with every tool the labs use.
+# Works on any host. On Apple Silicon Macs it runs through Rosetta (OrbStack, or Docker
+# Desktop with "Use Rosetta" enabled), so the Module 04 x86-64 exploits behave exactly
+# as they would on an Intel/AMD Linux box.
+#
+#   make lab-image          # build once
+#   make lab-shell          # interactive shell, repo mounted at /book
+#   make test-labs-docker   # run every lab's test.sh inside the container as a non-root user
+FROM --platform=linux/amd64 ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3 python3-venv python3-pip python3-yaml python3-cryptography \
+      python3-jinja2 python3-lxml python3-defusedxml \
+      gcc libc6-dev gdb make binutils strace ltrace file libcap2-bin \
+      openssl ca-certificates curl git rsync sudo less vim-tiny tmux \
+      nodejs nmap tcpdump iproute2 iputils-ping netcat-openbsd dnsutils procps util-linux \
+    && rm -rf /var/lib/apt/lists/*
+
+# Non-root user with sudo: Linux privilege boundaries (Module 03) only mean something
+# when you are NOT root. Use sudo deliberately when a lab tells you to.
+RUN useradd -m -s /bin/bash student \
+    && echo 'student ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/student \
+    && chmod 0440 /etc/sudoers.d/student
+
+# Local models: point labs at Ollama running natively on the host (fast on Apple Silicon).
+ENV OLLAMA_HOST=http://host.docker.internal:11434
+
+USER student
+WORKDIR /book
+CMD ["bash"]

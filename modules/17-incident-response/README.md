@@ -348,6 +348,8 @@ ls -la ~*/.bash_history /root/.bash_history  # size 0 or a symlink to /dev/null 
 | udev | `/etc/udev/rules.d/*` with `RUN+=` | T1546 | |
 | Package/app level | web shells in the docroot, git hooks, container entrypoints, CI runners | T1505.003 | |
 
+> **macOS endpoints:** corporate laptop fleets are mostly Macs, which persist through LaunchAgents/Daemons, login items and shell rc files. See [appendix/macos-security.md](../../appendix/macos-security.md) and lab [`macos-persistence-auditor`](labs/macos-persistence-auditor/LAB.md).
+
 Vulnerable and patched code from lab 17a:
 
 ```python
@@ -560,6 +562,7 @@ Lab 17c ships a full package: `scenario.md` (objectives, roles, 11 timed injects
 | [17a — Linux persistence hunter](labs/persistence-hunter/LAB.md) | hunt 8 planted persistence mechanisms in a fake root filesystem; naive cron-only hunter vs baseline + heuristics hunter with zero FPs | ★★☆☆ | 60–90 min |
 | [17b — CloudTrail investigation](labs/cloudtrail-investigation/LAB.md) | reconstruct an SSRF → stolen instance creds → S3 exfil breach: keys, IPs, objects, intent, containment | ★★★☆ | 90–120 min |
 | [17c — Ransomware tabletop](labs/tabletop-ransomware/LAB.md) | run an 11-inject tabletop; grade a weak and a robust runbook against it | ★★☆☆ | 90 min – 3 h |
+| [17d — macOS persistence auditor (bonus)](labs/macos-persistence-auditor/LAB.md) | audit a fake Mac for 6 planted implants (masquerading LaunchAgents/Daemons, rc-file droppers, cron, unsigned login items); naive vs robust auditor; then run it read-only on your own Mac | ★★☆☆ | 60–90 min |
 
 Run all: `bash scripts/test-labs.sh 17`. Mapping: "vulnerable" = weak hunter, investigation or plan. "Patched" = robust. "Exploit" = the attacker's artefacts or scenario. The exploit "succeeds" when attacker activity survives or goes unaccounted for.
 

@@ -1,0 +1,2 @@
+# System-wide profile for interactive zsh(1) shells.
+setopt BEEP

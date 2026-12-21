@@ -1,5 +1,9 @@
 # 00: Lab Environment Setup
 
+> **On a Mac (Apple Silicon or Intel)?** Start with **[macos.md](macos.md)**. It sets up a Linux VM, an x86-64 lab
+> container (`make lab-shell`) and an optional cloud VM so you learn every Linux skill here without losing anything.
+> The rest of this page is the reference for tools and safety.
+
 > Every module in this book has runnable labs, and many of them are deliberately vulnerable services and
 > exploit code. You need a workstation where that's safe, reproducible and disposable. Spend an afternoon
 > here and you'll save days of "works on my machine" later. You'll also learn the tools security engineers

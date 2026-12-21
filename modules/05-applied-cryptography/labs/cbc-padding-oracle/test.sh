@@ -4,9 +4,15 @@
 set -u
 cd "$(dirname "$0")"
 VENV=$(mktemp -d); trap 'rm -rf "$VENV"' EXIT
-python3 -m venv "$VENV/v" >/dev/null 2>&1 || { echo "venv failed"; exit 1; }
-"$VENV/v/bin/pip" -q install -r common/requirements.txt >/dev/null 2>&1 || { echo "pip install failed"; exit 1; }
-PY="$VENV/v/bin/python"
+# Use the system python if it already has `cryptography` (e.g. the lab container);
+# otherwise build a throwaway venv and install it from PyPI.
+if python3 -c "import cryptography" 2>/dev/null; then
+  PY=python3
+else
+  python3 -m venv "$VENV/v" >/dev/null 2>&1 || { echo "venv failed"; exit 1; }
+  "$VENV/v/bin/pip" -q install -r common/requirements.txt >/dev/null 2>&1 || { echo "pip install failed"; exit 1; }
+  PY="$VENV/v/bin/python"
+fi
 
 echo "== vulnerable =="; $PY exploit/attack.py vulnerable; v=$?
 echo "== patched =="

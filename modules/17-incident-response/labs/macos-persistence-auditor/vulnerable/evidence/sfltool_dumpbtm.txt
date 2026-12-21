@@ -1,0 +1,97 @@
+========================
+ Records for UID 501 : 7A1C2D3E-0000-4000-8000-0000000001F5
+========================
+
+ ServiceManagement migrated: true
+ SharedFileList migrated: true
+
+ Items:
+
+ #1:
+                 UUID: 0F0E0D0C-0000-4000-8000-000000000001
+                 Name: Spotify
+       Developer Name: Spotify
+      Team Identifier: 2FNC3A47ZF
+                 Type: app (0x2)
+          Disposition: [enabled, allowed, visible, notified] (0xb)
+           Identifier: 2.com.spotify.client
+                  URL: file:///Applications/Spotify.app/
+           Generation: 1
+
+ #2:
+                 UUID: 0F0E0D0C-0000-4000-8000-000000000002
+                 Name: Google Software Update
+       Developer Name: Google LLC
+      Team Identifier: EQHXZ8M8AV
+                 Type: legacy agent (0x10008)
+          Disposition: [enabled, allowed, visible, notified] (0xb)
+           Identifier: 16.com.google.keystone.agent
+                  URL: file:///Library/LaunchAgents/com.google.keystone.agent.plist
+      Executable Path: /Library/Application Support/Google/GoogleSoftwareUpdate/GoogleSoftwareUpdate.bundle/Contents/Helpers/GoogleSoftwareUpdateAgent.app/Contents/MacOS/GoogleSoftwareUpdateAgent
+           Generation: 1
+
+ #3:
+                 UUID: 0F0E0D0C-0000-4000-8000-000000000003
+                 Name: postgresql@16
+       Developer Name: (null)
+      Team Identifier: (null)
+                 Type: legacy agent (0x10008)
+          Disposition: [enabled, allowed, visible, notified] (0xb)
+           Identifier: 16.homebrew.mxcl.postgresql@16
+                  URL: file:///Users/alice/Library/LaunchAgents/homebrew.mxcl.postgresql@16.plist
+      Executable Path: /opt/homebrew/opt/postgresql@16/bin/postgres
+           Generation: 1
+
+ #4:
+                 UUID: 0F0E0D0C-0000-4000-8000-000000000004
+                 Name: com.apple.updates.agent-x7k2q
+       Developer Name: (null)
+      Team Identifier: (null)
+                 Type: legacy agent (0x10008)
+          Disposition: [enabled, allowed, visible, notified] (0xb)
+           Identifier: 16.com.apple.updates.agent-x7k2q
+                  URL: file:///Users/alice/Library/LaunchAgents/com.apple.updates.agent-x7k2q.plist
+      Executable Path: /Users/Shared/.hidden/agent
+           Generation: 1
+
+ #5:
+                 UUID: 0F0E0D0C-0000-4000-8000-000000000005
+                 Name: SystemUpdate
+       Developer Name: (null)
+      Team Identifier: (null)
+                 Type: app (0x2)
+          Disposition: [enabled, allowed, visible, notified] (0xb)
+           Identifier: 2.com.apple.systemupdate
+                  URL: file:///Users/alice/Library/Application%20Support/.sysupdate/SystemUpdate.app/
+           Generation: 1
+
+========================
+ Records for UID 0 : FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000
+========================
+
+ Items:
+
+ #6:
+                 UUID: 0F0E0D0C-0000-4000-8000-000000000006
+                 Name: Docker
+       Developer Name: Docker Inc
+      Team Identifier: 9BNSXJN65R
+                 Type: legacy daemon (0x10010)
+          Disposition: [enabled, allowed, visible, notified] (0xb)
+           Identifier: 16.com.docker.vmnetd
+                  URL: file:///Library/LaunchDaemons/com.docker.vmnetd.plist
+      Executable Path: /Library/PrivilegedHelperTools/com.docker.vmnetd
+           Generation: 1
+
+ #7:
+                 UUID: 0F0E0D0C-0000-4000-8000-000000000007
+                 Name: com.apple.sysmond
+       Developer Name: (null)
+      Team Identifier: (null)
+                 Type: legacy daemon (0x10010)
+          Disposition: [enabled, allowed, visible, notified] (0xb)
+           Identifier: 16.com.apple.sysmond
+                  URL: file:///Library/LaunchDaemons/com.apple.sysmond.plist
+      Executable Path: /Library/Application Support/.sysmond/sysmond
+           Generation: 1
+

@@ -79,3 +79,5 @@ Every finding is a place where a lower-privileged user can influence something a
 2. Output JSON and a remediation command per finding.
 3. Port the checks to osquery SQL so they run fleet-wide.
 4. Detect when the running kernel version is older than the distribution's latest security release.
+
+> **Running as a normal user (recommended):** without root, `setup_box.sh` can't make files owned by uid 0 or set file capabilities. The auditor therefore treats files owned by the fake tree's owner as "root-owned" (the same trick the `fakeroot` tool uses), and `test.sh` only expects the capabilities finding when `setcap` actually succeeded. Against your real system (no `--root`), only uid 0 counts.

@@ -14,7 +14,8 @@ echo "== hardened box ==";   $PY exploit/privesc_audit.py --root "$T/fixed" --us
 
 # every planted issue must be reported (capabilities only if setcap exists)
 need=("/etc/passwd mode" "/etc/shadow mode" "sudo: vim" "sudo: find" "cron: root runs" "setuid-root /usr/bin/find" "writable PATH dir /opt/tools" "group docker")
-command -v setcap >/dev/null && need+=("file capabilities")
+# only require it if setcap actually worked (it needs root or CAP_SETFCAP)
+command -v getcap >/dev/null && [ -n "$(getcap "$T/vuln/usr/bin/python3" 2>/dev/null)" ] && need+=("file capabilities")
 miss=0
 for n in "${need[@]}"; do grep -q -- "$n" "$T/v.out" || { echo "  missing finding: $n"; miss=1; }; done
 

@@ -19,6 +19,8 @@
 - Tools: `gcc`/`clang`, `gdb` (ideally with `pwndbg`/`gef`), `objdump`, `readelf`, `checksec`, Python 3. Optional: `pwntools`, `ltrace`, AFL++.
 - A Linux x86-64 environment. Labs use `-no-pie` and/or `setarch -R` so exploits are deterministic.
 
+> **On an Apple Silicon Mac:** run these labs in the x86-64 lab container (`make lab-shell`, then `make test-labs M=04`), which uses Rosetta. For gdb step-through debugging, use a small cloud x86 VM or pwn.college's in-browser workspace, because ptrace under emulation is unreliable. See [00-setup/macos.md](../../00-setup/macos.md). **Bonus:** once you've finished the x86 labs, rebuild `stack-overflow` natively in your ARM64 Linux VM and redo the exploit. The bug is the same, but the calling convention and the return-address handling are different, which is a great way to really learn both.
+
 > **Ethics up front:** every exploit here targets a program in this repository, on your own machine, that prints its own secret addresses to make the lab deterministic. Writing exploits for software you aren't authorized to test is illegal. See the note at the end.
 
 ---

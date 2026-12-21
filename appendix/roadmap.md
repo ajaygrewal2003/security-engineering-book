@@ -31,6 +31,8 @@ the "Role weighting" table at the end.
 
 ## Standard track (36 weeks)
 
+> **Week 0 (Mac users):** follow [00-setup/macos.md](../00-setup/macos.md). Install OrbStack, create the Ubuntu VM, run `make lab-image` and get `make test-labs` green in the VM and `make test-labs M=04` green in the x86 container. Allow about 2 hours. Then start Week 1.
+
 ### Phase 1: Foundations (weeks 1–6)
 
 | Wk | Read | Do | Ship | Check |
