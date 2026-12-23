@@ -78,7 +78,7 @@ Expect everything except possibly Module 04 to pass. The VM is ARM64, and Module
 **Edit from VS Code on the Mac.** Install the "Remote - SSH" extension and connect to `lab@orb`. You edit files in the VM with your Mac editor, and the terminal is Linux.
 
 ### 1.4 Environment B: the x86-64 lab container
-From the repo, on your Mac or inside the VM if Docker is installed there:
+From the repo folder on your Mac (OrbStack provides `docker` there; the `lab` VM doesn't have it unless you install it):
 ```bash
 make lab-image
 ```
@@ -93,7 +93,7 @@ That prints `x86_64` even on an M-series Mac. Run Module 04 there:
 ```bash
 make test-labs M=04
 ```
-To check the whole book exactly as CI does, run every lab in a scratch copy as a non-root user:
+To check the whole book exactly as CI does, run every lab in a scratch copy as a non-root user. This target starts its own container, so run it from your Mac (type `exit` to leave the lab shell first), not inside `make lab-shell`:
 ```bash
 make test-labs-docker
 ```
