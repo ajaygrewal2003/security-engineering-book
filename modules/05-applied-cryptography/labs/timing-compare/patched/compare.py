@@ -2,14 +2,16 @@
 """
 PATCHED: constant-time comparison.
 
-We compare EVERY byte regardless of mismatches and accumulate the differences, so the
-work (and thus the timing) does not depend on how many leading bytes are correct. In real
-code use hmac.compare_digest (or crypto_verify / subtle.ConstantTimeCompare in other
-languages), which is written to resist compiler/CPU optimizations. We mirror its behavior
-and report a constant `compared` count so the timing proxy carries no information.
+We compare with hmac.compare_digest, which examines every byte and accumulates the
+differences with no early exit, so the work (and thus the timing) does not depend on how
+many leading bytes are correct. It is written in C to resist compiler/CPU shortcuts; the
+equivalents elsewhere are crypto_verify, subtle.ConstantTimeCompare, MessageDigest.isEqual.
+We also report a constant `compared` count so the lab's timing proxy carries no information.
 
-Note on length: comparing different-length secrets can itself leak length. Where possible,
-compare fixed-length values (e.g. HMAC tags), or compare hashes of both sides.
+Note on length: compare_digest may return early when the lengths differ, which can leak
+the length. That is acceptable here because the secret has a fixed, non-secret length (20
+bytes). For variable-length inputs, HMAC both sides under a random key and compare the
+fixed-length digests instead.
 """
 import hmac
 import os
@@ -18,8 +20,8 @@ _SECRET = os.urandom(20)
 
 
 def check(candidate: bytes):
-    # Constant-time: compare HMACs of both sides under a random per-process key so that
-    # even length and content comparisons reveal nothing; always report full length.
+    # Constant-time comparison of the raw values. The secret's length is fixed and not
+    # secret, so a length mismatch leaking early is harmless. Always report full length.
     ok = hmac.compare_digest(candidate, _SECRET)
     return ok, len(_SECRET)        # `compared` is constant -> no timing signal
 

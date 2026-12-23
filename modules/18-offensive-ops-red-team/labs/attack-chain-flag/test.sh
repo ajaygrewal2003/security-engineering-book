@@ -14,6 +14,15 @@ wait_port() {
   return 1
 }
 
+# Fail early with a clear message if a stale server is already holding the port,
+# otherwise our server fails to bind and the exploit hits someone else's process.
+if python3 -c "import socket,sys; s=socket.socket(); s.settimeout(0.2); sys.exit(s.connect_ex(('127.0.0.1',$PORT)))"; then
+  echo "ERROR: port $PORT is already in use (a stale server from a previous run?)."
+  echo "       Stop it first, e.g.:  fuser -k $PORT/tcp   (or  lsof -ti tcp:$PORT | xargs kill )"
+  echo "       Or run on another port:  PORT=21099 bash test.sh"
+  exit 3
+fi
+
 run_against() {  # $1 = vulnerable|patched ; rest -> exploit args
   local impl=$1; shift
   $PY "$impl/server.py" "$PORT" >"/tmp/lab18a-$$-$impl.log" 2>&1 &

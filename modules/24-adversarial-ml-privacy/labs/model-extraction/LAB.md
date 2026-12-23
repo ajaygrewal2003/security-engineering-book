@@ -28,8 +28,13 @@ through logit-bias APIs).
 2. In `patched/server.py`, return labels only. Re-run: equation solving fails, so the attacker
    pivots to boundary search.
 3. Add auditing: flag near-duplicate queries (distance < 0.75 to an earlier query by the same
-   key) and OOD queries (‖x‖ > 2√d), block after 5 flags, and cap each key at 60 queries/day.
-4. `bash test.sh`. The patched clone fidelity is ~0.81 vs 1.00.
+   key) and OOD queries (‖x‖ > 2√d), block after 5 flags, and cap each key at 60 queries per
+   one-day window. Make the window real: count per `int(now // WINDOW)`, reset the count when the
+   window changes, drop history older than a window (bounded memory), and keep blocked keys
+   blocked across days. Read time from an injectable `CLOCK` (or an `audit(..., now=...)`
+   argument) so you can test a day passing without waiting for one:
+   `python3 exploit/check_quota_window.py`.
+4. `bash test.sh`. The patched clone fidelity is ~0.81 vs 1.00, and the quota-window check passes.
 
 <details><summary>Hint</summary>
 
@@ -41,8 +46,8 @@ on each other. Consecutive queries get closer and closer, which is easy to see p
 
 **Full walkthrough: [SOLUTION.md](SOLUTION.md)**
 
-See `patched/server.py::audit`. Order matters: check *blocked* → *quota* → classify the
-query → record it → block if over threshold.
+See `patched/server.py::audit`. Order matters: check *blocked* → roll the window → *quota* →
+classify the query → record it → block if over threshold.
 </details>
 
 ## Why the patch works, and how much it buys
@@ -55,7 +60,8 @@ label-only random queries:
 |---|---|---|---|---|
 | clone fidelity | 0.81 | 0.90 | 0.96 | 0.98 |
 
-So **a determined attacker with 10 keys gets a ~96% clone anyway.** These controls raise cost
+So **a determined attacker with 10 keys gets a ~96% clone anyway**, and because the quota
+resets daily, so does one patient attacker with one key in four days. These controls raise cost
 and create detection opportunities. They don't prevent extraction. Pair them with KYC on API
 keys (to stop Sybil key farming), per-account and per-org quotas, contractual terms, and
 **watermarking** the model's outputs or decision boundary so a stolen clone can be proven in court

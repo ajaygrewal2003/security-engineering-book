@@ -42,10 +42,10 @@ git -C /tmp/repo log -p --all | grep -n sk_live_
 2. Run the exploit against the vulnerable setup. Note the blast radius: one key = every service, forever.
 3. Read `patched/tokens.py`. For each check in `verify()`, write the attack it stops.
 4. Run the patched setup. Then **break it on purpose** to see each control matter:
-   - remove the `aud` check → the cross-audience replay succeeds
+   - remove the `aud` check, then run the exploit with **`--wait 0`** → the cross-audience replay succeeds. (With `test.sh`'s `--wait 7` the token has already expired, so the expiry check still rejects it: the controls are layered, and you only see the missing `aud` check inside the TTL window.)
    - set `TOKEN_TTL=3600` → the expired-replay move succeeds (because it isn't expired yet)
    - make `verify()` read `alg` from the header and accept `none` → forge a token
-5. Rotate the signing key without downtime: run the APIs with `KEYS = {"k1": old, "k2": new}`, switch the token service to `k2`, and drop `k1` after max TTL + skew.
+5. Rotate the signing key without downtime, **by configuration only**. Each API takes its accepted keys from `VERIFY_KEYS="k1:<hex>,k2:<hex>"` (the token's `kid` picks the key); the token service signs with the one key in `SIGNING_KEY`/`SIGNING_KID`. Restart the APIs with `VERIFY_KEYS="k1:$K1,k2:$K2"`, then restart the token service with `SIGNING_KEY=$K2 SIGNING_KID=k2`, and after max TTL + skew restart the APIs with `VERIFY_KEYS="k2:$K2"`. Check that a `k1` token issued before the switch keeps working until you retire `k1`, and that new `k2` tokens work throughout. `test.sh` runs these three phases too.
 
 ## Hints
 
@@ -71,6 +71,7 @@ A token stolen from a log is worth `TTL` seconds (minus how stale the log is). I
 | Scope | every service | `aud` = one service, `scope` claim |
 | Who | anonymous "has the key" | `sub` = calling workload; logged by the API |
 | Revocation | change the key everywhere at once | stop issuing to that client; tokens die on their own |
+| Key rotation | change the key everywhere at once (outage) | add new `kid` to `VERIFY_KEYS` → switch issuer → drop old `kid` |
 | Leak in git | total compromise | the old key is revoked, so it's useless |
 | Leak in logs | total compromise | at most TTL seconds at one service |
 </details>

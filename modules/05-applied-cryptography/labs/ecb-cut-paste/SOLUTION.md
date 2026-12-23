@@ -66,7 +66,7 @@ EOF
 4 bcaa8c25f9952640efb65b70c91a9417
 ```
 
-Blocks 1 and 2 are byte-for-byte identical. Why 43 A's? `name=` takes 5 bytes, so the first block is `name=` + 11 A's; then 32 more A's fill blocks 1 and 2 completely with `AAAAAAAAAAAAAAAA`. Same plaintext block → same ciphertext block. (LAB.md step 1 suggests `"A"*32`; with the 5-byte `name=` prefix that only fills *one* full block of A's, so you won't see a repeat. Use 43, or any length ≥ 43.)
+Blocks 1 and 2 are byte-for-byte identical. Why 43 A's? `name=` takes 5 bytes, so the first block is `name=` + 11 A's; then 32 more A's fill blocks 1 and 2 completely with `AAAAAAAAAAAAAAAA`. Same plaintext block → same ciphertext block. Any length ≥ 43 works; `"A"*32` would only fill *one* full block of A's, so you wouldn't see a repeat.
 
 This is also how you detect ECB from the outside: feed long runs of one byte and look for repeated 16-byte ciphertext blocks.
 

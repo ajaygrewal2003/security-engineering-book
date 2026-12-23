@@ -73,6 +73,8 @@ class Handler(BaseHTTPRequestHandler):
         data, err = validate(self.body(), SIGNUP_FIELDS, required=("username", "password", "email"))
         if err:
             return self.send(400, {"error": err})
+        if not data["username"].strip():                       # "" and "   " are not usernames
+            return self.send(400, {"error": "username must not be empty"})
         user = {"username": data["username"], "password": data["password"], "email": data["email"],
                 "is_admin": False, "credits": 0, "email_verified": False}   # server-owned fields set here only
         if user["username"] in USERS:

@@ -10,7 +10,9 @@ Patched "webhook tester". Same /fetch interface, but:
      unspecified - including IPv4-mapped IPv6 like ::ffff:169.254.169.254 and
      integer/hex encodings like 2130706433 (getaddrinfo normalises those).
   4. Connect to the *validated IP* (with the original Host header) so a DNS
-     rebinding attack cannot swap the address between check and use.
+     rebinding attack cannot swap the address between check and use. For
+     https the TCP socket goes to the pinned IP but TLS SNI and certificate
+     hostname verification still use the original hostname.
   5. Never follow redirects (a 30x to 169.254.169.254 is the classic bypass).
   6. Cap the response size.
 
@@ -23,6 +25,7 @@ import http.client
 import ipaddress
 import os
 import socket
+import ssl
 import sys
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,6 +45,38 @@ def _bad_ip(ip: ipaddress._BaseAddress) -> bool:
             or ip.is_multicast or ip.is_unspecified)
 
 
+class PinnedHTTPConnection(http.client.HTTPConnection):
+    """Plain HTTP: open the TCP connection to the already-validated IP."""
+
+    def __init__(self, host: str, pinned_ip: str, port: int, timeout: float):
+        super().__init__(host, port, timeout=timeout)
+        self._pinned_ip = pinned_ip
+
+    def connect(self):
+        self.sock = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+
+
+class PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS: TCP to the validated IP, but SNI + certificate check use the HOSTNAME.
+
+    Passing the raw IP to HTTPSConnection would make the TLS layer verify the
+    certificate against "93.184.216.34" instead of "example.com" and fail for
+    every real site. Instead we keep self.host = hostname (so check_hostname
+    and SNI use it) and only override where the socket is connected.
+    """
+
+    def __init__(self, host: str, pinned_ip: str, port: int, timeout: float,
+                 context: ssl.SSLContext | None = None):
+        ctx = context or ssl.create_default_context()   # CERT_REQUIRED + check_hostname
+        super().__init__(host, port, timeout=timeout, context=ctx)
+        self._pinned_ip = pinned_ip
+        self._ctx = ctx
+
+    def connect(self):
+        raw = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+        self.sock = self._ctx.wrap_socket(raw, server_hostname=self.host)
+
+
 def safe_get(url: str) -> bytes:
     u = urllib.parse.urlsplit(url)
     if u.scheme not in ("http", "https"):
@@ -58,8 +93,10 @@ def safe_get(url: str) -> bytes:
         if _bad_ip(a):
             raise Blocked(f"destination {a} is internal")
     ip = str(sorted(addrs, key=str)[0])
-    conn_cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
-    conn = conn_cls(ip, port, timeout=3)
+    if u.scheme == "https":
+        conn = PinnedHTTPSConnection(u.hostname, ip, port, timeout=3)
+    else:
+        conn = PinnedHTTPConnection(u.hostname, ip, port, timeout=3)
     path = (u.path or "/") + (f"?{u.query}" if u.query else "")
     conn.request("GET", path, headers={"Host": u.netloc, "X-Sim-Hops": SIM_HOPS})
     r = conn.getresponse()

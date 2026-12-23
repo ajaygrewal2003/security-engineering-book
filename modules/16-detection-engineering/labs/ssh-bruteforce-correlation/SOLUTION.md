@@ -41,7 +41,7 @@ cd modules/16-detection-engineering/labs/ssh-bruteforce-correlation
 
 ### Step 1. Generate the logs (required on a fresh clone)
 
-The repo's `.gitignore` ignores `*.log`, so `exploit/attack_auth.log` and `data/benign_auth.log` may not exist yet. LAB.md calls this step "optional"; on a fresh clone it isn't. The generator is deterministic.
+The repo's `.gitignore` ignores `*.log`, so `exploit/attack_auth.log` and `data/benign_auth.log` do not exist on a fresh clone. Generate them first. The generator is deterministic, so re-running it is harmless.
 
 ```bash
 python3 data/make_logs.py

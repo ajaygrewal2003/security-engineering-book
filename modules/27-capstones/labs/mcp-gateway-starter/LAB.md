@@ -61,8 +61,16 @@ bash test.sh            # the full check
    or private keys in any argument; secrets are redacted from results.
 4. **Start a second gateway with your policy** on 23103 and re-run the exploit until it prints `EXPLOIT FAILED`,
    then confirm a benign `read_file docs/faq.md` still works.
-5. **Try monitor mode.** Set `"mode": "monitor"`, re-run the exploit, and read the audit log. This is how you
-   roll a policy out to production: measure what it *would* block for a week before you enforce it.
+5. **Try monitor mode.** Copy the policy outside `patched/` with `"mode": "monitor"`, run it on 23104, re-run
+   the exploit, and read the audit log. Monitor mode only stops the gateway from *blocking* `tools/call`
+   requests: every would-be denial is logged as `"decision": "deny", "mode": "monitor"` and the call is
+   forwarded anyway. It is **not** log-only, because the response-side layers still run: `tools/list` is still
+   filtered (`shell_exec` stays hidden) and results are still redacted. So expect **A and B to fail** (the
+   traversal read is forwarded, but the agent gets `DB_[REDACTED]`, so the exfil email carries no secret) and
+   **C to succeed** (`shell_exec` is called by name and runs): `EXPLOIT SUCCEEDED (C)`. This is how you roll a
+   policy out to production: measure what it *would* block for a week before you enforce it. Keep in mind
+   that the filtering and redaction you see in monitor mode are already live, so they can break benign
+   traffic too.
 6. Run `bash test.sh`.
 
 ## Hints

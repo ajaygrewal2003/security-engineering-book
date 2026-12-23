@@ -29,6 +29,8 @@ def run_one(op, viewer):
         doc = minigql.parse(op.get("query", ""))
         data = minigql.execute(doc, ctx)          # straight to execution
         return {"data": data, "extensions": {"resolverCalls": ctx.resolver_calls}}
+    except minigql.BadArgument:
+        raise                                     # a client error: do_POST answers 400
     except (minigql.GraphQLError, RecursionError) as e:
         return {"errors": [{"message": str(e)}], "extensions": {"resolverCalls": ctx.resolver_calls}}
 
@@ -55,9 +57,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"errors": [{"message": "bad JSON"}]})
         viewer = self.headers.get("X-User-Id")
         viewer = int(viewer) if viewer and viewer.isdigit() else None
-        if isinstance(payload, list):                       # batching, unbounded
-            return self._send(200, [run_one(op, viewer) for op in payload])
-        return self._send(200, run_one(payload, viewer))
+        try:
+            if isinstance(payload, list):                   # batching, unbounded
+                return self._send(200, [run_one(op, viewer) for op in payload])
+            return self._send(200, run_one(payload, viewer))
+        except minigql.BadArgument as e:                    # e.g. first: "x" -> 400, not a crash
+            return self._send(400, {"errors": [{"message": str(e)}]})
 
 
 if __name__ == "__main__":

@@ -317,7 +317,7 @@ kill $REDIR_PID $IMDS_PID $APP_PID
 blocked: destination 127.0.0.1 is internal
 ```
 
-Note *why* it's blocked here: in this all-on-localhost lab, the redirector itself is on `127.0.0.1`, so the IP check fires first. On a real network, with the redirector on a public IP, the IP check would pass and the **second** rule would fire: `if 300 <= r.status < 400: raise Blocked("redirects are not followed")`. (Stretch goal 1 asks you to prove that rule matters by temporarily disabling it.)
+Note *why* it's blocked here. `safe_get` runs its checks in order: scheme, then resolve, then IP check, then connect, then status check. In this all-on-localhost lab the redirector itself is on `127.0.0.1`, so the **IP check** rejects the *first* URL and the patched app never opens a connection to port 20133. It never sees the 302, so the redirect rule never gets a chance to run. On a real network, with the redirector on a public IP, the IP check would pass, `safe_get` would connect and receive `302 Location: http://169.254.169.254/...`, and then the **redirect rule** would fire: `if 300 <= r.status < 400: raise Blocked("redirects are not followed")`. You need both rules. The IP check only validates the URL it was given, and the redirect rule stops the server from being sent on to an address that was never checked. (Stretch goal 1 asks you to prove the redirect rule matters by putting the redirector on a non-loopback address and temporarily disabling the rule.)
 
 Make sure nothing is left running:
 
@@ -400,11 +400,102 @@ addrs = {ipaddress.ip_address(i[4][0].split("%")[0]) for i in infos}
 for a in addrs:
     if _bad_ip(a): raise Blocked(f"destination {a} is internal")             # (c) check EVERY address
 ip = str(sorted(addrs, key=str)[0])
-conn = conn_cls(ip, port, timeout=3)                                          # (d) connect to the checked IP
+if u.scheme == "https":                                                       # (d) connect to the checked IP;
+    conn = PinnedHTTPSConnection(u.hostname, ip, port, timeout=3)             #     TLS SNI + cert check use hostname
+else:
+    conn = PinnedHTTPConnection(u.hostname, ip, port, timeout=3)
 conn.request("GET", path, headers={"Host": u.netloc, ...})
 if 300 <= r.status < 400: raise Blocked("redirects are not followed")         # (e) no redirects
 return r.read(MAX_BYTES)                                                      # (f) size cap
 ```
+
+The two connection classes override only `connect()`, the method where `http.client` opens the socket:
+
+```python
+class PinnedHTTPConnection(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+
+class PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host, pinned_ip, port, timeout, context=None):
+        ctx = context or ssl.create_default_context()            # CERT_REQUIRED + check_hostname=True
+        super().__init__(host, port, timeout=timeout, context=ctx)  # self.host stays the HOSTNAME
+        ...
+    def connect(self):
+        raw = socket.create_connection((self._pinned_ip, self.port), self.timeout)  # TCP -> pinned IP
+        self.sock = self._ctx.wrap_socket(raw, server_hostname=self.host)           # SNI + cert -> hostname
+```
+
+```
+                 TCP connect to        TLS SNI sent         certificate must match
+ naive pin       93.184.216.34         (none, it's an IP)   "93.184.216.34"  -> fails for real sites
+ this patch      93.184.216.34         "example.com"        "example.com"    -> works, still pinned
+```
+
+Why both halves matter: if you connect with `HTTPSConnection(ip, ...)`, Python checks the certificate against the IP, so every real `https://` URL fails with `IP address mismatch`. If you instead pass the hostname to a stock `HTTPSConnection`, it resolves the name *again* at connect time, and DNS rebinding is back. Overriding `connect()` gives you the pinned IP for TCP and the original hostname for TLS.
+
+**Proving it.** The lab's IMDS is plain HTTP, so `test.sh` never exercises TLS. To see the HTTPS path work, run a throwaway TLS server on `127.0.0.1:20134` with a self-signed certificate for `webhook.lab.test`, and call the connection class directly. (Calling `safe_get` would block `127.0.0.1` before connecting, which is the point of the filter.) Run this from the lab directory; it needs `openssl`:
+
+```bash
+T=$(mktemp -d)
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=webhook.lab.test" \
+  -addext "subjectAltName=DNS:webhook.lab.test" -keyout "$T/key.pem" -out "$T/cert.pem" 2>/dev/null
+cat > "$T/tls_server.py" <<'EOF'
+import ssl, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = f"hello over TLS, Host={self.headers['Host']}\n".encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a): pass
+srv = HTTPServer(("127.0.0.1", int(sys.argv[1])), H)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(sys.argv[2], sys.argv[3])
+srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+srv.serve_forever()
+EOF
+python3 "$T/tls_server.py" 20134 "$T/cert.pem" "$T/key.pem" &
+TLS_PID=$!
+sleep 1
+cat > "$T/check.py" <<'EOF'
+import http.client, ssl, sys
+sys.path.insert(0, "patched")
+from app import PinnedHTTPSConnection
+ctx = ssl.create_default_context(cafile=sys.argv[1])   # trust the lab CA only
+
+# Naive pin: HTTPSConnection(ip, ...) -> TLS checks the cert against "127.0.0.1"
+try:
+    c = http.client.HTTPSConnection("127.0.0.1", 20134, timeout=3, context=ctx)
+    c.request("GET", "/", headers={"Host": "webhook.lab.test:20134"}); c.getresponse()
+    print("raw-IP HTTPSConnection: OK")
+except ssl.SSLCertVerificationError as e:
+    print("raw-IP HTTPSConnection: FAILED:", e.verify_message)
+
+# Fixed: TCP to the pinned IP, SNI + hostname check use webhook.lab.test
+c = PinnedHTTPSConnection("webhook.lab.test", "127.0.0.1", 20134, timeout=3, context=ctx)
+c.request("GET", "/", headers={"Host": "webhook.lab.test:20134"})
+r = c.getresponse()
+print("PinnedHTTPSConnection:", r.status, r.read().decode().strip())
+
+# And a hostname the cert does NOT cover is still rejected
+try:
+    c = PinnedHTTPSConnection("evil.lab.test", "127.0.0.1", 20134, timeout=3, context=ctx)
+    c.request("GET", "/"); c.getresponse()
+    print("wrong hostname: OK (BAD)")
+except ssl.SSLCertVerificationError as e:
+    print("wrong hostname: FAILED:", e.verify_message)
+EOF
+python3 "$T/check.py" "$T/cert.pem"
+kill $TLS_PID
+```
+
+```
+raw-IP HTTPSConnection: FAILED: IP address mismatch, certificate is not valid for '127.0.0.1'.
+PinnedHTTPSConnection: 200 hello over TLS, Host=webhook.lab.test:20134
+wrong hostname: FAILED: Hostname mismatch, certificate is not valid for 'evil.lab.test'.
+```
+
+Line 1 is the bug a naive "connect to the IP" fix has. Line 2 is the patch: the socket went to `127.0.0.1`, but the certificate was verified for `webhook.lab.test`. Line 3 shows verification is still strict: pinning the IP did not turn certificate checking off.
 
 | Rule | Closes |
 |---|---|
@@ -413,13 +504,13 @@ return r.read(MAX_BYTES)                                                      # 
 | Resolve, then check the **IP** | All encodings (`2130706433`, `0x7f000001`, `127.1`, `localhost`) and DNS names pointing inside. |
 | `_bad_ip` unwraps `::ffff:a.b.c.d` | IPv4-mapped IPv6 bypass. |
 | Check **all** resolved addresses | A name that resolves to one public and one private IP. |
-| Connect to the validated IP, keep `Host:` | DNS rebinding (resolve-to-check, then resolve-again-to-connect). |
+| Connect to the validated IP, keep `Host:`, SNI and cert check on the hostname | DNS rebinding (resolve-to-check, then resolve-again-to-connect), without breaking HTTPS certificate verification. |
 | No redirects | 302 to the metadata address from an external server. |
 
 **What it still does NOT cover:**
 
 - SSRF to *external* attacker-chosen hosts (the app is still an open fetcher — fine for a webhook tester, not for most features). Prefer an egress proxy with an allowlist.
-- HTTPS to a raw IP: `HTTPSConnection(ip, ...)` will verify the certificate against the IP, not the hostname, so real HTTPS URLs would fail certificate checks; a production version needs SNI/hostname verification with a pinned IP.
+- Only the first validated address is tried. A production fetcher would fall back to the other validated addresses (still pinned) if the first one does not answer.
 - Bugs in the filter itself, and other protocols the process can speak.
 - RCE on the instance: any local code can do the IMDSv2 handshake. The third layer — least privilege on the instance role, plus `aws:EC2InstanceSourceVPC` conditions and GuardDuty's `InstanceCredentialExfiltration` finding — limits what stolen credentials can do.
 

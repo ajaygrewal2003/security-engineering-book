@@ -280,7 +280,48 @@ Both keys are inside one `StringEquals` block, so both must match (AND).
 - **Token/credential theft** within the run: short session duration, minimal role permissions (Lab 13c), runner egress controls.
 - The role's **permission policy**: the trust policy decides who; the permission policy decides what.
 
-> **Sim fidelity note:** in `sim/oidc_sim.py`, `_cond_ok()` returns `False` for `StringNotEquals`/`StringNotLike` when the key is missing. Real IAM evaluates negated operators on a missing key as **true** (that's why `...IfExists` and `Null` checks matter). It doesn't affect this lab's policies, which only use positive operators.
+### A trap with negated operators: missing claims
+
+The patched policy uses only positive operators (`StringEquals`), which never match a key that isn't in the token. Negated operators behave the other way. In IAM, when the condition key is **absent** from the request:
+
+| Operator | Key absent → |
+|---|---|
+| `StringEquals`, `StringLike` | **false** (nothing to match) |
+| `StringNotEquals`, `StringNotLike` | **true** (a missing value is "not equal to" anything) |
+| any `...IfExists` variant | **true** ("if it exists, check it; otherwise ignore") |
+
+So a "deny-list" trust condition such as `"StringNotEquals": {"token.actions.githubusercontent.com:deployment_tier": "sandbox"}` admits every token that simply **doesn't carry** that claim. `_cond_ok()` in `sim/oidc_sim.py` implements this table:
+
+```python
+base = op.removesuffix("IfExists")
+if base not in SUPPORTED_OPS:
+    raise STSError(f"unsupported operator {op}")
+if ctx_val is None:
+    return op.endswith("IfExists") or base in NEGATED_OPS
+```
+
+`sim/test_oidc_sim.py` checks each row, plus an end-to-end case: a token from `acme/intern-sandbox` with no `deployment_tier` claim gets credentials from a policy whose only condition is that `StringNotEquals`. `test.sh` runs it first:
+
+```bash
+python3 -B sim/test_oidc_sim.py
+```
+
+```
+test_missing_claim_passes_negated_condition (__main__.EndToEnd.test_missing_claim_passes_negated_condition) ... ok
+test_present_claim_is_evaluated (__main__.EndToEnd.test_present_claim_is_evaluated) ... ok
+test_ifexists_always_matches (__main__.MissingKey.test_ifexists_always_matches) ... ok
+test_negated_operators_match (__main__.MissingKey.test_negated_operators_match) ... ok
+test_positive_operators_do_not_match (__main__.MissingKey.test_positive_operators_do_not_match) ... ok
+test_unsupported_operator_is_an_error (__main__.PresentKey.test_unsupported_operator_is_an_error) ... ok
+test_values (__main__.PresentKey.test_values) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.001s
+
+OK
+```
+
+The lesson for real policies: build trust conditions from **positive** matches on claims GitHub always sets (`sub`, `aud`). If you must use a negated operator, pair it with a positive match, or with a `"Null": {"<key>": "false"}` condition that requires the key to be present (the sim doesn't model `Null`).
 
 ## 6. Verify
 
@@ -289,6 +330,10 @@ bash test.sh; echo "rc=$?"
 ```
 
 ```
+== STS simulation unit checks (condition operators, IAM missing-key semantics)
+Ran 7 tests in 0.001s
+
+OK
 == vulnerable trust policy
 [+] any other repo in the org (intern's sandbox)
       -> got ASIA... as arn:aws:sts::111122223333:assumed-role/prod-deploy/repo:acme/intern-sandbox:ref:ref
@@ -306,7 +351,7 @@ PASS
 rc=0
 ```
 
-Three checks: the exploit wins against `vulnerable/`, loses against `patched/`, and `--legit` (a genuine `acme/api` main token with `aud=sts.amazonaws.com`) still works against `patched/`.
+Four checks: the simulation's unit checks pass, the exploit wins against `vulnerable/`, loses against `patched/`, and `--legit` (a genuine `acme/api` main token with `aud=sts.amazonaws.com`) still works against `patched/`.
 
 ## 7. If you're stuck / common mistakes
 
@@ -314,6 +359,7 @@ Three checks: the exploit wins against `vulnerable/`, loses against `patched/`, 
 |---|---|---|
 | Your policy blocks everything, including `--legit` | Typo in `sub` (e.g. `refs/heads/main` missing, `repo:acme/api:main`) | Copy the exact format from Step 1 |
 | `--legit` fails after you switch to the environment pin | The legit token in the exploit has no environment, so its `sub` is `...:ref:refs/heads/main` | That's expected (Step 4, column 7); in real life the deploy job must declare `environment: production` |
+| A policy with only `StringNotEquals`/`StringNotLike` lets in tokens you meant to block | The token doesn't carry that claim, and negated operators match a missing key | Use positive matches on `sub`/`aud`; add a `Null: false` check for keys you negate |
 | Feature branch still gets in | You kept `StringLike` with `repo:acme/api:*` | Use `StringEquals` and the full `sub` |
 | Attempt 4 still succeeds | You pinned `sub` but not `aud` | Add `"...:aud": "sts.amazonaws.com"` in the same `StringEquals` block |
 | `AccessDenied` for a policy that looks right | `Principal.Federated` ARN or `Action` differs from what the exploit passes | Keep `arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com` and `sts:AssumeRoleWithWebIdentity` |

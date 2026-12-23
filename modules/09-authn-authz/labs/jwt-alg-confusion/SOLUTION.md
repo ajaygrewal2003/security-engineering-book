@@ -110,6 +110,19 @@ verify(token, PUBLIC_PEM)
 
 `.lower()` makes the check case-insensitive, so `None` and `NONE` work too; the exploit tries all three because real-world denylists often compared case-sensitively.
 
+What if the header has no `alg` at all? The vulnerable verifier rejects it cleanly with a 401, like any other malformed token:
+
+```bash
+NOALG=$(python3 -c 'import base64,json;e=lambda o:base64.urlsafe_b64encode(json.dumps(o).encode()).rstrip(b"=").decode();print(e({"typ":"JWT"})+"."+e({"sub":"alice","role":"admin"})+".")')
+curl -s -w ' %{http_code}\n' localhost:19091/admin -H "Authorization: Bearer $NOALG"
+```
+
+```
+{"error": "invalid token: ValueError"} 401
+```
+
+`verify()` checks that the header and payload are JSON objects and that `alg` is a string before dispatching on it, and raises `ValueError` otherwise. That is a robustness check, not a fix: the attacker still picks the algorithm. (Earlier versions of this lab called `alg.lower()` on `None` here, which raised an uncaught `AttributeError` and dropped the connection with no response. An unhandled exception in an auth path is worth avoiding even when it fails closed: it turns into 500s, noisy logs and, in some frameworks, stack traces sent to the client.)
+
 ### Step 5 — Attack 2: HS256 with the public key as the HMAC secret (LAB step 3)
 
 Download the public key exactly as served, and check how it ends:
@@ -334,6 +347,7 @@ Notice that the patched server's tokens also carry `nbf`. `test.sh` creates `.ve
 | HS256 forgery returns `{"error": "invalid token: ValueError"}` | Your HMAC key isn't byte-identical to the served PEM (lost trailing newline, CRLF, copied from a terminal). | Save it with `curl -s ... > /tmp/pub.pem` and read the file in binary mode (`open(..., "rb")`). |
 | Forgery worked earlier, now fails | You restarted the server: it generates a **new** key pair each start. | Re-download `/.well-known/jwks.pem` after every restart. |
 | `invalid token: KeyError` or a decoding error | Token has the wrong number of segments, or you forgot the trailing `.` on the `none` token. | `alg=none` tokens are `header.payload.` (three segments, last empty). |
+| `invalid token: ValueError` for a token you built by hand | The header has no `alg` string, or the header/payload isn't a JSON object. | Put `"alg"` in the header and encode JSON objects (`{...}`), not arrays or strings. |
 | `base64 -d` prints garbage when decoding | base64url uses `-`/`_` and no padding; plain `base64` doesn't. | Decode in Python: `base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))`. |
 | `Address already in use` | Earlier server still running on 19091. | `kill $PID` (or find it with `ps aux \| grep server.py`). |
 | Your own patched verifier rejects the *legit* token | You check the signature over re-serialized JSON instead of the original encoded segments, or `aud` comparison is wrong. | Verify over `f"{h_b64}.{p_b64}"` exactly as received; `aud` may be a string or a list. |

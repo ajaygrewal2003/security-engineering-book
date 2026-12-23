@@ -10,7 +10,8 @@ log*. The vulnerable audit log fails both:
    (Lab 22.1) is logged as the human. Alice gets blamed for a delete she never made.
 2. **Tamper evidence.** It *is* hash-chained, but the chain is unkeyed and nothing external
    remembers the head. An attacker who can write the file can edit an entry and **recompute
-   the chain** (T2), or **truncate** the tail (T3), and `verify()` still says `ok`.
+   the chain** (T2), or **truncate** the tail (T3; T4 also scrubs every file next to the log),
+   and `verify()` still says `ok`.
 
 You'll fix both: record `subject` + `actor` chain (from RFC 8693 `act` claims) + task/approval
 context, and switch to an **HMAC-keyed chain with an external witness** for the head.
@@ -19,7 +20,8 @@ context, and switch to an **HMAC-keyed chain with an external witness** for the 
  entry_n = {seq, ts, subject, actor, actor_chain, channel, task, jti, action, resource,
             args_sha256, approval, prev = mac_{n-1}}
  mac_n   = HMAC_K(mac_{n-1} || canonical_json(entry_n))        K in KMS/HSM, not on writers
- witness ← (n, mac_n)   (WORM bucket / transparency log / other team's system)
+ witness ← (n, mac_n)   (WORM bucket / transparency log / other team's system:
+                         a DIFFERENT trust domain from the log writer; in the lab, another directory)
 
  verify: recompute every MAC; check seq has no gaps; check the witnessed head is present
 ```
@@ -30,7 +32,11 @@ context, and switch to an **HMAC-keyed chain with an external witness** for the 
    current actor), and derive `channel` from the token, not from a request header.
 3. Fix T2: key the chain. Why does that defeat recomputation? (The attacker doesn't have K.)
 4. Fix T3: an attacker can still cut the tail off a keyed chain, and every remaining MAC
-   verifies. Anchor the head somewhere the attacker can't write.
+   verifies. Anchor the head somewhere the attacker can't write. The exploit models the
+   attacker as owning the agent host, so T4 also scrubs every other file in the log's directory:
+   a witness file sitting next to the log gets truncated along with it and proves nothing. The
+   exploit keeps the witness in a separate directory (`witness-system-*`, standing in for a
+   separate system), and `patched/audit.py` refuses a witness path in the log's own directory.
 5. `bash test.sh`.
 
 <details><summary>Hint: why log args_sha256 and not the args?</summary>
@@ -45,8 +51,8 @@ restricted store.
 
 **Full walkthrough: [SOLUTION.md](SOLUTION.md)**
 
-`patched/audit.py`: `actor_chain()`, the richer `body`, `_mac()`, witness writes in `record()`,
-and the sequence/MAC/witness checks in `verify()`.
+`patched/audit.py`: `actor_chain()`, the richer `body`, `_mac()`, the separate-location check
+in `__init__`, witness writes in `record()`, and the sequence/MAC/witness checks in `verify()`.
 </details>
 
 ## Why the patch works
@@ -54,7 +60,10 @@ and the sequence/MAC/witness checks in `verify()`.
   agent nor the user can choose how they're labelled.
 - Editing any entry changes its MAC input, and the attacker can't compute valid MACs without K.
 - Truncation leaves a valid prefix, but the witness holds a later head that the log no longer
-  contains.
+  contains. This only works because the witness is out of the attacker's reach: if it sat next
+  to the log, the attacker would truncate both to the same length and `verify()` would pass
+  (SOLUTION.md Step 4b shows this). In the lab "out of reach" is a separate directory; in
+  production it's a separate system where writers can append but not rewrite.
 
 **Doesn't cover:** an attacker who controls the *log service* (it has K), events that are
 never logged (make logging part of the tool-execution path, fail closed), and

@@ -38,7 +38,7 @@ In the real world you'd call the endpoint many times per guess, record `time.per
 
 <details><summary>Hint 2: why compare HMACs or hashes?</summary>
 
-Comparing different-length inputs can leak length, and comparing secret bytes directly is error-prone. Comparing fixed-length HMACs/hashes of both sides (under a per-process key) makes both length and content comparisons reveal nothing.
+Comparing different-length inputs can leak length (`compare_digest` may return early on a length mismatch). The lab's secret has a fixed, public length, so `patched/` compares the raw values directly. For variable-length inputs, compare fixed-length HMACs/hashes of both sides (under a random key) so length reveals nothing either.
 </details>
 
 ## Solution

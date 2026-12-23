@@ -18,12 +18,12 @@ the same IP, runs out of budget before confirming anything, while a real user
 still logs in.
 
 ```
- vulnerable:  25 tries, no limits          patched:  per-IP exponential backoff
+ vulnerable:  25 tries, no limits          patched:  per-peer exponential backoff
  ┌──────────────────────────────┐          ┌───────────────────────────────────────┐
  │ try  1  nobody1   401         │          │ try 1-5  401  (free attempts)          │
  │ ...                           │          │ try 6+   429  Retry-After (locked)     │
- │ try 20  victim    200  ✓      │   vs.    │ victim never reached in budget         │
- │ => combo pair confirmed       │          │ + even if reached: 403, pw is breached │
+ │ try 20  victim    200  ✓      │   vs.    │ rotating X-Forwarded-For doesn't help  │
+ │ => combo pair confirmed       │          │ + even if reached: same 401, no session│
  └──────────────────────────────┘          └───────────────────────────────────────┘
 ```
 
@@ -43,12 +43,18 @@ bash test.sh
    `vulnerable/server.py`: what, if anything, limits attempts?
 2. Run the exploit against the vulnerable server; watch it confirm the pair.
 3. Design the defenses in `patched/server.py` (compare with the provided one):
-   - per-IP throttle with **exponential backoff** (429 + `Retry-After`),
+   - per-**peer** throttle with **exponential backoff** (429 + `Retry-After`),
+     keyed on the TCP peer address — honour `X-Forwarded-For` only from a
+     configured trusted-proxy list (empty by default),
    - per-account throttle (for brute force spread across IPs),
-   - a **breached-password check** at registration and login.
-4. Run the exploit against the patched server (it should fail within budget), and
-   the functional check (`exploit.py 21020 --legit`) — a fresh strong-password
-   user must still register and log in.
+   - a global failed-login rate signal (defense in depth against distributed stuffing),
+   - a **breached-password check** at registration and login; a correct-but-breached
+     login returns the **same 401** as a wrong password (no oracle) and flags the
+     account for an out-of-band reset.
+4. Run the exploit against the patched server (it should fail within budget), try the
+   `--rotate-xff` trick against both (lands on vulnerable, fails on patched), and run
+   the functional check (`exploit.py 21020 --legit`) — a fresh strong-password user
+   must still register and log in.
 5. `bash test.sh` until `PASS`.
 
 <details><summary>Hint 1 — which throttle matters for stuffing?</summary>
@@ -63,8 +69,9 @@ and step-up challenges — out of scope here, named in "Why the patch works".
 NIST SP 800-63B says: screen new passwords against a corpus of known-compromised
 values and reject matches. The victim's password is literally on the list, so a
 "correct" stuffed guess is still a <b>compromised credential</b> — the patched
-server returns 403 "reset required" instead of a session. Two independent layers
-now have to fail for the attack to work.
+server issues no session and flags the account for an out-of-band reset. Crucially
+it returns the <b>same 401</b> as a wrong password, so the login never confirms the
+pair to the attacker. Two independent layers now have to fail for the attack to work.
 </details>
 
 <details><summary>Solution</summary>
@@ -77,17 +84,22 @@ reached on request 20 against the unlimited server — inside the 25-request bud
 Patched defenses (`patched/server.py`):
 
 ```python
-THRESHOLD = 5          # free attempts per IP / per account
+THRESHOLD = 5          # free attempts per peer / per account
 BASE_BACKOFF = 2.0     # seconds; doubles each failure past the threshold
-# after 5 failures from an IP, attempt 6 -> 429 Retry-After, lock doubles each time
-# login: correct password that is ALSO on the breach list -> 403 (no session)
+# ip = TCP peer; X-Forwarded-For honoured only if peer in TRUSTED_PROXIES (empty here)
+# after 5 failures from a peer, attempt 6 -> 429 Retry-After, lock doubles each time
+# global failed-login counter -> ALERT log above GLOBAL_ALERT/60s (distributed stuffing)
+# login: correct password that is ALSO on the breach list -> same 401, no session,
+#        account flagged for out-of-band reset (log line + RESET_REQUIRED)
 # register: password on the breach list -> 422 (rejected)
 ```
 
 Against the patched server the attacker burns 5 attempts, then every further
-request is a `429`; the 20th pair is never actually tested, and even if it were,
-the breach check denies a session. The exploit reports `EXPLOIT FAILED`. The
-`--legit` user (`newcomer@example.com`, strong unique password) still works.
+request is a `429`; rotating `X-Forwarded-For` (`exploit.py --rotate-xff`) doesn't
+help because the throttle keys on the real TCP peer. The 20th pair is never tested,
+and even if it were, the breach check denies a session and the response is an
+indistinguishable `401`. The exploit reports `EXPLOIT FAILED`. The `--legit` user
+(`newcomer@example.com`, strong unique password) still works.
 </details>
 
 ## Why the patch works

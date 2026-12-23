@@ -16,7 +16,8 @@ STS  POST /token
     or org policy must allow it.
 
 Resource server: verifies signature, exp, aud == "docs-api", scope per
-operation, and records BOTH sub and act.sub in the audit log.
+operation (GET /api/docs and GET /api/docs/<id> need docs:read; DELETE needs
+docs:delete), and records BOTH sub and act.sub in the audit log.
 Run: python3 server.py 22221
 """
 import json
@@ -110,6 +111,9 @@ class H(BaseHTTPRequestHandler):
         c, err = self._auth("GET")
         if not c:
             return self._send(401 if "token" in err or "sig" in err else 403, {"error": err})
+        if self.path == "/api/docs":                     # list_docs: same aud + docs:read checks as read
+            AUDIT.append({"action": "list", "sub": c["sub"], "act": c.get("act"), "task": c.get("task")})
+            return self._send(200, [{"id": k, "title": v["title"]} for k, v in DOCS.items() if v["owner"] == c["sub"]])
         m = re.fullmatch(r"/api/docs/(\w+)", self.path)
         if m and m.group(1) in DOCS and DOCS[m.group(1)]["owner"] == c["sub"]:
             AUDIT.append({"action": "read", "doc": m.group(1), "sub": c["sub"], "act": c.get("act"), "task": c.get("task")})

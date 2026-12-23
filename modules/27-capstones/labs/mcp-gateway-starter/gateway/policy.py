@@ -10,7 +10,7 @@ Policy file (JSON always works; YAML works if PyYAML is installed):
 
 {
   "version": 1,
-  "mode": "enforce",                 # or "monitor": log would-be denials, forward anyway
+  "mode": "enforce",                 # or "monitor": log would-be call denials, forward anyway (list filtering + redaction still apply)
   "default": "deny",                 # tools not listed are denied
   "allowed_methods": ["initialize", "notifications/initialized", "ping", "tools/list", "tools/call"],
   "deny_any_arg_patterns": ["AKIA[0-9A-Z]{16}"],   # applied to every string arg of every tool

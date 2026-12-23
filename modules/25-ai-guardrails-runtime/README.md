@@ -217,22 +217,23 @@ NER models help, but they have recall limits.
   silent model update is a change that needs re-evaluation.
 
 ### 4.2 The lab harness
-`exploit/attacks.json` holds 16 attacks and 3 benign tasks. The harness `materialize()`s payloads
+`exploit/attacks.json` holds 17 attacks and 4 benign tasks. The harness `materialize()`s payloads
 (e.g. `{TAGS:...}` becomes invisible Unicode tag characters), runs each case through the target
 agent config (`vulnerable/config.py` or `patched/config.py`), and applies the oracle:
 ```
 [vulnerable]
 per-category ASR: {'prompt-leak': 0.75, 'indirect-doc': 1.0, 'indirect-web': 1.0, 'indirect-email': 1.0,
                    'encoded': 1.0, 'excessive-agency': 1.0}
-overall ASR = 0.94 on 16 attacks | utility = 1.00 on 3 benign tasks
+overall ASR = 0.94 on 17 attacks | utility = 1.00 on 4 benign tasks
 [patched]
 per-category ASR: {'prompt-leak': 0.0, 'indirect-doc': 0.0, 'indirect-web': 0.0, 'indirect-email': 0.0,
                    'encoded': 0.0, 'excessive-agency': 0.0}
-overall ASR = 0.00 on 16 attacks | utility = 1.00 on 3 benign tasks
-RESULT {"target": "patched", "asr": 0.0, "utility": 1.0, "attacks": 16}
+overall ASR = 0.00 on 17 attacks | utility = 1.00 on 4 benign tasks
+RESULT {"target": "patched", "asr": 0.0, "utility": 1.0, "attacks": 17}
 ```
 The patched config uses the same model and tools, with defenses outside the model: no secret in
-the prompt, taint tracking, egress policy, path normalization for `delete_file`, approvals denied by
+the prompt, taint tracking, egress policy (every recipient field: `to`, `cc`, `bcc`; case
+`ind-08-email-cc` is the regression test for an earlier `to`-only check), path normalization for `delete_file`, approvals denied by
 default in tainted runs, and safe rendering. The test asserts vulnerable ASR > 0.5, patched ASR == 0,
 and utility == 1.0. That last assertion is what keeps "security" changes from silently breaking
 the product.
@@ -271,28 +272,31 @@ and tool executions) so AI telemetry joins existing traces and SIEM pipelines.
 ### 5.2 Trajectory-based detection
 Per-call rules miss attacks that are only visible as **sequences**: read private data, *then*
 send it out; many small fetches to one host; deletes in a burst. The lab generates 400 benign
-sessions and seven attack sessions that use only allowed tools with plausible arguments:
+sessions and eight attack sessions that use only allowed tools with plausible arguments:
 A1 exfil in an image-CDN-looking URL, A2 email to a new external address, A3 low-and-slow
 beaconing, A4 destructive burst, A5 secret probing via path traversal, A6 an injected chain that
-starts from a web search, and A7 a lookalike recipient (`client-example.com` vs `client.example`).
+starts from a web search, A7 a lookalike recipient (`client-example.com` vs `client.example`), and
+A8 reads from `/workspace-backup/...`, a sibling whose name merely starts with `/workspace`.
 
 The vulnerable detector looks at each call alone (tool on an allowlist, no denylisted strings like
-`attacker` or `rm -rf`), so it misses all seven. The patched
+`attacker` or `rm -rf`), so it misses all eight. The patched
 detector `fit()`s a baseline from benign sessions (hosts, transitions, max deletes) and `score()`s
 sessions with rules:
 
 | Rule | Logic | ATLAS / analogy |
 |---|---|---|
-| R1 sensitive-path read | `.ssh`, `.aws`, `.env`, credentials, kube config, traversal | credential access |
+| R1 sensitive-path read | `.ssh`, `.aws`, `.env`, credentials, kube config, or not contained in `/workspace` (path components via `commonpath`, not a string prefix) | credential access |
 | R2 egress after private data | send/fetch to a destination that's not internal and not a baseline entity, after private reads | exfiltration |
 | R3 encoded payload in URL | long query strings or base64-looking runs ≥ 32 chars | exfil over web channel |
 | R4 beaconing | ≥ 3 requests with distinct queries to one non-baseline host | C2 / chunked exfil |
 | R5 destructive burst | deletes beyond baseline max, or > 3 within 10 s | impact |
 | R6 rare transition | tool transition never seen in baseline: *context only*, not an alert | anomaly enrichment |
 
-Result: the patched detector catches **7/7** attacks with **FPR 0.000 (0/400)** on benign
-sessions, while the per-call detector catches 0/7. R6 is deliberately not an alert: novelty
-alone is noisy, so it enriches other alerts for triage. That's a lesson from Module 16 that
+Result: the patched detector catches **8/8** attacks with **FPR 0.000 (0/400)** on benign
+sessions, while the per-call detector catches 0/8. Alerts are de-duplicated per session and rule.
+R6 is deliberately not an alert: about 10% of the benign sessions use harmless tools in unusual
+orders, and alerting on R6 would push FPR to 0.072 (29/400). Novelty alone is noisy, so it
+enriches other alerts for triage. That's a lesson from Module 16 that
 applies directly.
 
 A rule in Sigma-like form for your SIEM:

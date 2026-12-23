@@ -71,10 +71,25 @@ class STSError(Exception):
     pass
 
 
+SUPPORTED_OPS = {"StringEquals", "StringLike", "StringNotEquals", "StringNotLike"}
+NEGATED_OPS = {"StringNotEquals", "StringNotLike"}
+
+
 def _cond_ok(op, ctx_val, want_vals):
-    base = op.replace("IfExists", "")
+    """One condition key, IAM semantics. ctx_val is None when the key is absent from the request.
+
+    Absent key (IAM policy evaluation logic):
+      * ...IfExists                     -> true  ("if the key is there, check it; else ignore")
+      * StringNotEquals / StringNotLike -> true  (a missing value is "not equal to" anything)
+      * StringEquals / StringLike       -> false (nothing to match)
+    So a trust policy built only from negated operators also lets in tokens that lack the claim;
+    pair them with a positive match (or, in real IAM, a "Null": {"<key>": "false"} check, not simulated).
+    """
+    base = op.removesuffix("IfExists")
+    if base not in SUPPORTED_OPS:
+        raise STSError(f"unsupported operator {op}")
     if ctx_val is None:
-        return op.endswith("IfExists")
+        return op.endswith("IfExists") or base in NEGATED_OPS
     if base == "StringEquals":
         return ctx_val in want_vals
     if base == "StringLike":
@@ -83,7 +98,6 @@ def _cond_ok(op, ctx_val, want_vals):
         return ctx_val not in want_vals
     if base == "StringNotLike":
         return not any(fnmatch.fnmatchcase(ctx_val, w) for w in want_vals)
-    raise STSError(f"unsupported operator {op}")
 
 
 def assume_role_with_web_identity(token: str, role_arn: str, trust_policy: dict, oidc_provider_arn: str):

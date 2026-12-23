@@ -37,5 +37,38 @@ python3 patched/client.py http://127.0.0.1:$TS http://127.0.0.1:$REP "$T/patched
 python3 exploit/replay.py --repo "$T/repo" --log "$T/patched.log" \
   --billing http://127.0.0.1:$BILL --reports http://127.0.0.1:$REP --wait 7 && { echo "FAIL: should fail"; fail=1; }
 stop_all
+
+echo "== patched: signing-key rotation k1 -> k2 by config only (VERIFY_KEYS / SIGNING_KEY)"
+K1=$SIGNING_KEY; K2=$(rand 32); export TOKEN_TTL=60
+# token from the log -> GET /data at reports-api; prints "<status> <body>"
+replay() { python3 - "$1" "$(sed -n "s/.*Bearer \([^']*\)'.*/\1/p" "$2" | head -1)" <<'PY'
+import sys, urllib.request, urllib.error
+req = urllib.request.Request(sys.argv[1] + "/data", headers={"Authorization": "Bearer " + sys.argv[2]})
+try:
+    with urllib.request.urlopen(req, timeout=5) as r: print(r.status, r.read().decode())
+except urllib.error.HTTPError as e: print(e.code, e.read().decode())
+PY
+}
+# phase 1: issuer signs with k1; the API is reconfigured to accept k1 AND k2
+SIGNING_KEY=$K1 SIGNING_KID=k1 python3 patched/token_service.py $TS & ts=$!; pids+=($ts)
+VERIFY_KEYS="k1:$K1,k2:$K2" python3 patched/api_server.py $REP reports-api & api=$!; pids+=($api)
+wait_port $TS && wait_port $REP || { echo "servers failed"; exit 1; }
+python3 patched/client.py http://127.0.0.1:$TS http://127.0.0.1:$REP "$T/k1.log" >/dev/null || { echo "FAIL: phase 1 client"; fail=1; }
+# phase 2: issuer switched to k2; the k1 token issued in phase 1 is still in flight
+kill $ts; wait $ts 2>/dev/null
+SIGNING_KEY=$K2 SIGNING_KID=k2 python3 patched/token_service.py $TS & ts=$!; pids+=($ts)
+wait_port $TS || { echo "token service failed"; exit 1; }
+python3 patched/client.py http://127.0.0.1:$TS http://127.0.0.1:$REP "$T/k2.log" >/dev/null || { echo "FAIL: phase 2 client (k2)"; fail=1; }
+r=$(replay http://127.0.0.1:$REP "$T/k1.log"); echo "    phase 2, in-flight k1 token: $r"
+[[ $r == 200* ]] || { echo "FAIL: in-flight k1 token must still verify during rotation"; fail=1; }
+# phase 3 (after max TTL + skew in real life): drop k1 from the API
+kill $api; wait $api 2>/dev/null
+VERIFY_KEYS="k2:$K2" python3 patched/api_server.py $REP reports-api & api=$!; pids+=($api)
+wait_port $REP || { echo "api failed"; exit 1; }
+python3 patched/client.py http://127.0.0.1:$TS http://127.0.0.1:$REP "$T/k2.log" >/dev/null || { echo "FAIL: phase 3 client (k2)"; fail=1; }
+r=$(replay http://127.0.0.1:$REP "$T/k1.log"); echo "    phase 3, k1 retired, k1 token: $r"
+[[ $r == 401*"unknown kid"* ]] || { echo "FAIL: k1 token must be rejected once k1 is retired"; fail=1; }
+echo "    k2 tokens verified in phases 2 and 3: legit client never failed"
+stop_all
 [ $fail -eq 0 ] && echo "PASS" || echo "FAIL"
 exit $fail

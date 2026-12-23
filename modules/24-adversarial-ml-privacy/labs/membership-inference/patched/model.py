@@ -12,6 +12,9 @@ exactly the asymmetry we want: learn the population, forget the person.
 Privacy accounting: (epsilon, delta) depends on sigma, the sampling rate and the
 number of steps, and must be computed with an accountant (Opacus / TF-Privacy RDP
 or PRV). This lab doesn't compute it. See LAB.md.
+Empirically (exploit/sweep.py): against this lab's attack, most of the drop in
+advantage comes from the short 40-epoch schedule, not from sigma=2. At equal,
+longer training, noise lowers the advantage only at large sigma, costing accuracy.
 """
 from __future__ import annotations
 

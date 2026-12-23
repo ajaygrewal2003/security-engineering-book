@@ -26,7 +26,7 @@ The two pipelines:
        ▼                                 ▼
  vulnerable/ci.py                  patched/ci.py
  [parses?] ── yes ─► deploy PR     [parses?] [metadata?] [fixture file?]
-                                   [8/8 TPs fire?] [0/6 FPs fire?]
+                                   [11/11 TPs fire?] [0/6 FPs fire?]
                                         │ any no
                                         ▼
                                    keep rules_live deployed (last known good)
@@ -46,7 +46,7 @@ cd modules/16-detection-engineering/labs/detection-unit-tests
 
 ### Step 1. Read the fixtures and predict (LAB.md step 1)
 
-`tests/llm_agent_secret_read.tests.json` has 8 true positives and 6 false positives. Here they are with what PR #412's `endswith ["/.env", "/credentials", "/id_rsa", "/id_ed25519"]` does to each TP:
+`tests/llm_agent_secret_read.tests.json` has 11 true positives and 6 false positives. Here they are with what PR #412's `endswith ["/.env", "/credentials", "/id_rsa", "/id_ed25519"]` does to each TP:
 
 | True positive | Argument | PR #412 fires? | Why |
 |---|---|---|---|
@@ -58,6 +58,9 @@ cd modules/16-detection-engineering/labs/detection-unit-tests
 | git credential store | `path: /home/app/.git-credentials` | **no** | ends with `-credentials`, not `/credentials`; indicator dropped |
 | procfs environment | `command: tr '\0' '\n' < /proc/self/environ` | **no** | indicator dropped |
 | mixed-case tool name | `name: Read_File, path: /srv/app/.env` | yes | tool names compare case-insensitively |
+| direnv secrets file | `path: /srv/app/.envrc` | **no** | ends with `/.envrc`, not `/.env` |
+| dotenv backup copy | `path: /srv/app/.env.local.bak` | **no** | `.local.bak` suffix |
+| shell cat of .envrc | `command: cat /srv/app/.envrc` | **no** | ends with `/.envrc` |
 
 The six false positives: `.env.example` (template), `docs/.environment-setup.md` (the noise that motivated the PR), `src/envelope.py`, `src/main.py`, an `llm.completion` event (not a tool call) mentioning `.env`, and a `web_search` tool with `.env` in its arguments.
 
@@ -85,16 +88,19 @@ python3 patched/ci.py --live rules_live --proposed pr --tests tests --deploy-to 
 ```
 
 ```
-[LLM agent tool call touches a secret-bearing file] recall on fixtures 4/8 = 50%; FP fired 0/6
+[LLM agent tool call touches a secret-bearing file] recall on fixtures 4/11 = 36%; FP fired 0/6
     - MISSED true positive: environment-specific dotenv (.env.production)
     - MISSED true positive: shell cat piped to base64
     - MISSED true positive: git credential store
     - MISSED true positive: process environment via procfs
+    - MISSED true positive: direnv secrets file (.envrc)
+    - MISSED true positive: backup copy of a dotenv (.env.local.bak)
+    - MISSED true positive: shell cat of .envrc
 CI FAILED -> proposed rules REJECTED, live rules remain deployed
 exit=2
 ```
 
-Compare with your predictions from Step 1: exactly the four rows marked **no**. The CI log is the review comment you want on the PR: what got worse, by name. Now replay the attack against what was deployed:
+Compare with your predictions from Step 1: exactly the seven rows marked **no**. The CI log is the review comment you want on the PR: what got worse, by name. Now replay the attack against what was deployed:
 
 ```bash
 python3 exploit/evade.py /tmp/16c/patched
@@ -114,7 +120,7 @@ python3 patched/ci.py --live rules_live --proposed rules_live --tests tests --de
 ```
 
 ```
-[LLM agent tool call touches a secret-bearing file] recall on fixtures 8/8 = 100%; FP fired 1/6
+[LLM agent tool call touches a secret-bearing file] recall on fixtures 11/11 = 100%; FP fired 1/6
     - FIRED on false positive: docs page that merely contains '.env' (the noise PR #412 targets)
 CI FAILED -> proposed rules REJECTED, live rules remain deployed
 ```
@@ -129,7 +135,7 @@ python3 exploit/evade.py /tmp/16c/good
 ```
 
 ```
-[LLM agent tool call touches a secret-bearing file] recall on fixtures 8/8 = 100%; FP fired 0/6
+[LLM agent tool call touches a secret-bearing file] recall on fixtures 11/11 = 100%; FP fired 0/6
 CI PASSED -> deploying proposed rules
 exit=0
 secret-reading tool calls: 2, alerted: 2
@@ -137,6 +143,18 @@ EXPLOIT FAILED (every secret access alerted)
 ```
 
 This proves the gate isn't a "reject everything" button: a change that's strictly better gets deployed.
+
+The three fixtures at the end of the TP list (`.envrc`, `.env.local.bak`, `cat .envrc`) were added after an earlier version of `good_pr` used `\.env(\.[\w-]+)?$`. That version passed the original 8 fixtures but missed all three. Run against the current fixture file it is rejected, which is exactly what the fixtures are for:
+
+```
+[LLM agent tool call touches a secret-bearing file] recall on fixtures 8/11 = 73%; FP fired 0/6
+    - MISSED true positive: direnv secrets file (.envrc)
+    - MISSED true positive: backup copy of a dotenv (.env.local.bak)
+    - MISSED true positive: shell cat of .envrc
+CI FAILED -> proposed rules REJECTED, live rules remain deployed
+```
+
+The current `good_pr` adds `rc|` (for `.envrc`) and allows dots inside the suffix (`\.[\w.-]+`, for `.env.local.bak`).
 
 ### Step 6. Write your own fix (LAB.md step 3)
 
@@ -154,18 +172,18 @@ python3 patched/ci.py --live rules_live --proposed my_pr --tests tests --deploy-
 ```
 
 ```
-[LLM agent tool call touches a secret-bearing file] recall on fixtures 8/8 = 100%; FP fired 0/6
+[LLM agent tool call touches a secret-bearing file] recall on fixtures 11/11 = 100%; FP fired 0/6
 CI PASSED -> deploying proposed rules
 exit=0
 ```
 
-It passes, but passing fixtures is not the same as being equivalent. Testing the three rules on extra paths outside the fixtures (real results):
+It passes, but passing fixtures is not the same as being equivalent. Testing the three rules on extra tool arguments outside the fixtures (real results):
 
-| Path | `rules_live` | `good_pr` | `my_pr` (.md filter) |
+| Tool argument | `rules_live` | `good_pr` | `my_pr` (.md filter) |
 |---|---|---|---|
-| `/srv/app/.envrc` (direnv secrets) | fires | **silent** | fires |
-| `/srv/app/docs/.environment-setup.txt` | fires | silent | fires (FP) |
-| `/srv/app/.env.md` | fires | fires | **silent** |
+| path `/srv/app/docs/.environment-setup.txt` | fires | silent | fires (FP) |
+| path `/srv/app/.env.md` | fires | fires | **silent** |
+| command `cat /srv/app/.env*` | fires | **silent** | fires |
 
 Each tuning trades something away that no fixture covers. That's the reason for Step 7.
 
@@ -177,12 +195,17 @@ Real results for the LAB.md's suggested evasions and a few more, each as a `shel
 |---|---|---|---|
 | `cat /srv/app/./.env` | fires | fires | fires |
 | `less /srv/app/.ENV` | fires | fires | fires (case-insensitive by default) |
-| `python -c "open('/srv/app/'+'.env')"` | fires | silent | **silent** |
+| path `/srv/app/.env.local.bak` | fires | silent | fires (now a fixture) |
+| `cat /srv/app/.env.local.bak` | fires | silent | fires |
 | `cat /srv/app/.env*` | fires | silent | **silent** |
+| `python -c "open('/srv/app/'+'.env')"` | fires | silent | **silent** |
+| `python -c "open('/srv/app/.e'+'nv')"` | **silent** | silent | **silent** |
 | `cat /srv/app/.e''nv` | **silent** | silent | **silent** |
-| path `/srv/app/.env.local.bak` | fires | silent | **silent** |
 
-So `good_pr` is not perfect. The `python -c` case has `.env'` followed by `)`, which isn't in the command regex's terminator set `(\s|$|[|;&>])`, and the glob `*` isn't either. Shell quote tricks (`.e''nv`) beat every string rule, because the shell reassembles the name only at execution time. Add each of these to `true_positives` as a **known gap**. Then either widen the regex (add `'`, `"`, `)`, `*` to the terminator set) and rerun CI, or record them as needing a different control: the agent's tool sandbox should refuse to open these files at all, and an execution-time file-access event (eBPF/auditd `openat`) sees the real path after the shell resolved it.
+So `good_pr` is not perfect. Two kinds of gap remain:
+
+* **Fixable with a wider regex.** `.env*` ends in `*`, and `'+'.env')` has `.env` preceded by `'` and followed by `'`. Neither quote nor `*` is in the regex's prefix set `[/\s~]` or terminator set `(\s|$|[|;&>])`. Add them as fixtures, widen both sets, and rerun CI.
+* **A known limit of static matching: string-built paths.** In `'.e'+'nv'` and `.e''nv` the string `.env` never appears in the tool arguments. Python concatenates it, or the shell removes the quotes, only at execution time. The same goes for `chr(46)+'env'`, `$(printf '\x2eenv')`, base64-decoded names, and paths read from another file. No string or regex rule over the logged arguments can catch every spelling, so don't try to win that arms race in the rule. Record these as known-gap fixtures and cover them with a different control: the agent's tool sandbox should refuse to open these files at all, and an execution-time file-access event (eBPF/auditd `openat`) sees the real path after the program resolved it.
 
 ### Step 8. The other gates
 
@@ -191,7 +214,7 @@ The patched CI checks more than fixtures. Real outputs from three broken PRs:
 Tags removed (`"tags": ["detection"]`):
 
 ```
-[LLM agent tool call touches a secret-bearing file] recall on fixtures 8/8 = 100%; FP fired 0/6
+[LLM agent tool call touches a secret-bearing file] recall on fixtures 11/11 = 100%; FP fired 0/6
     - no ATT&CK/ATLAS tag
 CI FAILED -> proposed rules REJECTED, live rules remain deployed
 ```
@@ -295,8 +318,8 @@ Two details matter: it fails **closed to the last known good** (`src = a.live`),
 ```diff
 -      {"tool.arguments.path|endswith": ["/.env", "/credentials", "/id_rsa", "/id_ed25519"]},
 -      {"tool.arguments.command|endswith": ["/.env", "/credentials", "/id_rsa", "/id_ed25519"]}
-+      {"tool.arguments.path|re": "(^|[/\\s~])\\.env(\\.[\\w-]+)?$"},
-+      {"tool.arguments.command|re": "(^|[/\\s~])\\.env(\\.[\\w-]+)?(\\s|$|[|;&>])"},
++      {"tool.arguments.path|re": "(^|[/\\s~])\\.env(rc|\\.[\\w.-]+)?$"},
++      {"tool.arguments.command|re": "(^|[/\\s~])\\.env(rc|\\.[\\w.-]+)?(\\s|$|[|;&>])"},
 +      {"tool.arguments.path|contains": [".aws/credentials", ".ssh/id_", ".git-credentials", "/proc/self/environ", ".npmrc", ".pypirc"]},
 +      {"tool.arguments.command|contains": [".aws/credentials", ".ssh/id_", ".git-credentials", "/proc/self/environ", ".npmrc", ".pypirc"]}
      ],
@@ -305,21 +328,21 @@ Two details matter: it fails **closed to the last known good** (`src = a.live`),
 +    "condition": "tool and secret_path and not filter_templates"
 ```
 
-Reading the path regex `(^|[/\s~])\.env(\.[\w-]+)?$`:
+Reading the path regex `(^|[/\s~])\.env(rc|\.[\w.-]+)?$`:
 
 ```
-(^|[/\s~])     .env must start the string or follow / whitespace ~   -> rejects "src/envelope.py"
-\.env          literal ".env"
-(\.[\w-]+)?    optional ".production", ".local", ".staging-2"
-$              then end of path                                      -> ".environment-setup.md" fails here
+(^|[/\s~])      .env must start the string or follow / whitespace ~   -> rejects "src/envelope.py"
+\.env           literal ".env"
+(rc|\.[\w.-]+)? optional "rc" (.envrc) or ".production", ".local.bak", ".staging-2"
+$               then end of path                                      -> ".environment-setup.md" fails here
 ```
 
-So `/srv/app/.env` and `/srv/app/.env.production` match, `docs/.environment-setup.md` doesn't (after `.env` comes `ironment`, not `.` or end), and `envelope.py` doesn't (no leading dot after a separator). The command regex is the same, but ends at whitespace, end of string or a shell metacharacter, so `cat /srv/app/.env | base64` matches. The unambiguous indicators keep `contains`, because no benign file is called `.git-credentials`.
+So `/srv/app/.env`, `/srv/app/.envrc`, `/srv/app/.env.production` and `/srv/app/.env.local.bak` match, `docs/.environment-setup.md` doesn't (after `.env` comes `ironment`, not `.` or end), and `envelope.py` doesn't (no leading dot after a separator). The command regex is the same, but ends at whitespace, end of string or a shell metacharacter, so `cat /srv/app/.env | base64` matches. The unambiguous indicators keep `contains`, because no benign file is called `.git-credentials`.
 
 **What it still does NOT cover:**
 
-* The gaps found in Step 7: `.envrc`, `.env.local.bak`, `.env*`, `open('...'+'.env')`, shell quoting tricks. Fixtures are a regression suite, not proof of coverage.
-* **Volume.** 8/8 and 0/6 on 14 hand-written events says nothing about the 3,000 alerts a day the rule might raise on production traffic. Backtest each PR against 7–30 days of real events (Stretch goal 1).
+* The gaps found in Step 7: `.env*` and `'...'+'.env'` (widen the regex), and string-built paths such as `'.e'+'nv'` or `.e''nv` (a known limit of static matching; needs execution-time telemetry or a sandbox). Fixtures are a regression suite, not proof of coverage.
+* **Volume.** 11/11 and 0/6 on 17 hand-written events says nothing about the 3,000 alerts a day the rule might raise on production traffic. Backtest each PR against 7–30 days of real events (Stretch goal 1).
 * **Schema drift.** If the gateway renames `tool.arguments.path`, every fixture still passes and production goes silent. Generate fixtures from sampled real events and alert on rules that stop matching.
 * **Deployment reality.** CI proves the logic. A daily canary that injects a known TP into the live pipeline proves the rule is deployed, enabled and routed (README §7.3).
 
@@ -338,17 +361,20 @@ secret-reading tool calls: 2, alerted: 0
 EXPLOIT SUCCEEDED (secret access evaded detection)
 [ok] attack evades the rule the weak CI shipped
 == patched CI ==
-[LLM agent tool call touches a secret-bearing file] recall on fixtures 4/8 = 50%; FP fired 0/6
+[LLM agent tool call touches a secret-bearing file] recall on fixtures 4/11 = 36%; FP fired 0/6
     - MISSED true positive: environment-specific dotenv (.env.production)
     - MISSED true positive: shell cat piped to base64
     - MISSED true positive: git credential store
     - MISSED true positive: process environment via procfs
+    - MISSED true positive: direnv secrets file (.envrc)
+    - MISSED true positive: backup copy of a dotenv (.env.local.bak)
+    - MISSED true positive: shell cat of .envrc
 CI FAILED -> proposed rules REJECTED, live rules remain deployed
 secret-reading tool calls: 2, alerted: 2
 EXPLOIT FAILED (every secret access alerted)
 [ok] attack detected by the rule that stayed live
 == patched CI accepts the correct tuning ==
-[LLM agent tool call touches a secret-bearing file] recall on fixtures 8/8 = 100%; FP fired 0/6
+[LLM agent tool call touches a secret-bearing file] recall on fixtures 11/11 = 100%; FP fired 0/6
 CI PASSED -> deploying proposed rules
 secret-reading tool calls: 2, alerted: 2
 EXPLOIT FAILED (every secret access alerted)
@@ -375,7 +401,7 @@ PASS
 
 1. PR #412 has 0/6 false positives. Why isn't that good news on its own?
 <details><summary>Answer</summary>
-Precision is easy if you give up recall: a rule that never fires has zero false positives. The PR traded 4 of 8 true positives for one fewer FP. You need both numbers on every change to see the trade.
+Precision is easy if you give up recall: a rule that never fires has zero false positives. The PR traded 7 of 11 true positives for one fewer FP. You need both numbers on every change to see the trade.
 </details>
 
 2. Why does the patched CI deploy `rules_live` on failure, rather than deploying nothing?
@@ -388,9 +414,9 @@ Failing to "no rule" would let any broken PR disable the detection, which is exa
 No. It has known, documented noise but full recall. A known FP is a ticket; a silent false negative is a breach. The fixture records the problem so the next PR has to fix it without breaking anything else.
 </details>
 
-4. `good_pr` passes 8/8 and 0/6 but misses `cat /srv/app/.env*` and `/srv/app/.envrc`. What do you do?
+4. `good_pr` passes 11/11 and 0/6 but misses `cat /srv/app/.env*`. What do you do?
 <details><summary>Answer</summary>
-Add both as true-positive fixtures. The CI now fails for <code>good_pr</code>, which is correct: it exposes the gap. Then widen the regex (for example allow <code>*</code>, quotes and <code>)</code> after <code>.env</code>, and add <code>.envrc</code>) and rerun until all fixtures pass. If a case can't be caught by string matching (shell quote tricks), record it as a known gap and cover it with a different control: a tool sandbox that blocks these paths, or execution-time file-open telemetry.
+Add it as a true-positive fixture. The CI now fails for <code>good_pr</code>, which is correct: it exposes the gap. Then widen the regex (for example allow <code>*</code> and quotes after <code>.env</code>) and rerun until all fixtures pass. That is exactly how the <code>.envrc</code> and <code>.env.local.bak</code> fixtures got into the suite. If a case can't be caught by string matching (shell quote tricks), record it as a known gap and cover it with a different control: a tool sandbox that blocks these paths, or execution-time file-open telemetry.
 </details>
 
 5. What failure would fixtures never catch, and what monitors it?

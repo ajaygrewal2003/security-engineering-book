@@ -41,7 +41,7 @@ bash test.sh
 1. Read `github_claims()` and note the `sub` formats: `repo:ORG/REPO:ref:refs/heads/BRANCH`, `repo:ORG/REPO:pull_request`, `repo:ORG/REPO:environment:NAME`, and tags (`ref:refs/tags/v1`).
 2. For each attempt in `exploit/assume_from_elsewhere.py`, explain who could run that workflow in a real org.
 3. Write the patched trust policy yourself. Then decide between pinning by **branch** and pinning by **environment** (`repo:acme/api:environment:production`, with required reviewers configured on the GitHub environment). Which is stronger, and why?
-4. Run `test.sh`. The `--legit` check makes sure the real deploy still works.
+4. Run `test.sh`. It first runs the STS simulation's unit checks (`sim/test_oidc_sim.py`), then the exploit. The `--legit` check makes sure the real deploy still works.
 
 ## Hints
 
@@ -73,6 +73,11 @@ STS checks that `aud` is one of the OIDC provider's registered client IDs, which
 }
 ```
 Even better: `"sub": "repo:acme/api:environment:production"` with a GitHub environment protected by required reviewers and a deployment-branch rule. GitHub also lets an org customise the `sub` template to include `job_workflow_ref`, which pins the exact reusable workflow file and ref. Use that when one central deploy workflow should be the only thing able to deploy.
+</details>
+
+<details><summary>Hint: why not write the policy as a deny-list with <code>StringNotEquals</code>?</summary>
+
+In IAM, a negated operator (`StringNotEquals`, `StringNotLike`) on a key that is **missing** from the token evaluates to **true**. A condition like "`environment` is not `dev`" therefore admits every token with no `environment` claim. Positive matches (`StringEquals`) on a missing key are false, and `...IfExists` variants are true either way. `sim/oidc_sim.py` follows these rules; `sim/test_oidc_sim.py` checks them.
 </details>
 
 ## Why the patch works

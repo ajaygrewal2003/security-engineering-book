@@ -27,12 +27,14 @@ How the grader works:
  <!-- cap: severity -->    ──  80 words ──┤   ...
  ...                                      │
                                           ▼
-           for each inject: every required cap must have >= 40 words  ─► PLAYBOOK
-                            otherwise                                   ─► STALL  (and "no plan for: ...")
+           for each inject: every required cap must have a section with
+                              >= 40 words, >= 25 distinct words,
+                              and >= 1 of the cap's keywords in the body  ─► PLAYBOOK
+                            otherwise                                      ─► STALL  ("no plan for: cap [reason]")
            any STALL ─► "EXPLOIT SUCCEEDED (the incident outran the runbook)"
 ```
 
-A section's body runs from its tag to the **next tag** (not to the next heading), and words are counted with `\w+`, headings included.
+A section's body runs from its tag to the next tag **or** the next heading at the same or higher level as the section's own heading, whichever comes first. So an untagged `## 4.` after a tagged `## 3.` counts toward nothing. Words are counted with `\w+`, headings included. The keyword lists live in `exploit/injects.json` under `capability_keywords` and are matched in the body text only (not the heading), case-insensitively, as word prefixes (`isolat` matches *isolate* and *isolation*).
 
 ## 3. Step-by-step walkthrough
 
@@ -52,10 +54,10 @@ python3 exploit/run_tabletop.py vulnerable/runbook.md
 TABLETOP: Operation GLASS HARBOR: ransomware with double extortion at a 900-person SaaS company
 Runbook: vulnerable/runbook.md
 
-[  T+0:00] Ransom notes on the file server STALL  no plan for: severity, incident-commander
-[  T+0:15] Spreading                      STALL  no plan for: network-containment, privileged-credential-reset
+[  T+0:00] Ransom notes on the file server STALL  no plan for: triage [no triage keywords], severity, incident-commander
+[  T+0:15] Spreading                      STALL  no plan for: network-containment [38 words < 40], privileged-credential-reset
 [  T+0:30] Extortion                      STALL  no plan for: ransom-decision, legal-counsel, law-enforcement
-[  T+0:45] Backups                        STALL  no plan for: restore-priority
+[  T+0:45] Backups                        STALL  no plan for: immutable-backup-restore [32 words < 40], restore-priority
 [  T+1:00] The press call                 STALL  no plan for: external-comms, internal-comms
 [  T+1:30] Reimage everything?            STALL  no plan for: evidence-preservation, containment-vs-eradication
 [  T+2:00] Exfiltration confirmed         STALL  no plan for: breach-notification, regulatory-clock
@@ -68,15 +70,17 @@ Runbook: vulnerable/runbook.md
 EXPLOIT SUCCEEDED (the incident outran the runbook)
 ```
 
-Look closely at which capabilities are reported missing. The weak runbook has three tagged sections. Counting their words the way the grader does:
+Look closely at which capabilities are reported missing. A name in brackets means the section exists but failed a check; a bare name means there's no tagged section at all. The weak runbook has three tagged sections:
 
-| Tag | Words | Passes 40? |
-|---|---|---|
-| `triage` | 42 | yes |
-| `network-containment` | 38 | **no** (too thin) |
-| `immutable-backup-restore` | 50 | yes, but only because the untagged "## 4. Tell management" paragraph runs into it (32 words on its own) |
+| Tag | Words | Distinct | Keyword in body? | Result |
+|---|---|---|---|---|
+| `triage` | 42 | 34 | none of `page`, `on-call`, `affected`, `lateral`, `scope` | **fails substance**: "tell the IT manager by email" isn't a triage procedure |
+| `network-containment` | 38 | 29 | (not reached) | **too thin** (under 40 words) |
+| `immutable-backup-restore` | 32 | 22 | (not reached) | **too thin**. The untagged "## 4. Tell management" below it is *not* counted, because the section ends at the next `##` heading |
 
-So `triage` and `immutable-backup-restore` pass the word check even though their content is weak or wrong (an email to the IT manager; restore from the nightly backup on the backup server). Inject 1 stalls on `severity` and `incident-commander`, not on `triage`, and inject 4 stalls on `restore-priority` only. LAB.md step 2 says the thin triage and restore sections count as stalls; with the current grader only the containment section does. That's the grader's honest limitation (see section 5): it checks that guidance **exists**, not that it's **right**.
+Without the heading rule, the restore section would have run on into "## 4. Tell management" and reached 50 words, passing on someone else's text. That's why untagged content is cut off: a section has to stand on its own.
+
+The grader still has an honest limitation (see section 5): it checks that on-topic guidance **exists**, not that it's **right**. The restore section's advice (restore from the nightly backup on the backup server) is wrong for ransomware, and a 40-word version of it containing the word "offline" would pass.
 
 ### Step 2. Play the injects yourself (LAB.md step 1)
 
@@ -100,7 +104,7 @@ The theme across all 11: the hard decisions are about **authority, order and tim
 
 ### Step 3. Write your own runbook (LAB.md step 3)
 
-Create `my_runbook.md` (anywhere; the grader takes a path). Use one `<!-- cap: NAME -->` tag per capability, and give each section at least 40 words of concrete guidance: **who** decides, **what** they do, **in what order**, **by when**. The 21 capability names, in inject order:
+Create `my_runbook.md` (anywhere; the grader takes a path). Use one `<!-- cap: NAME -->` tag per capability, directly above that section's `##` heading, and give each section at least 40 words (25 distinct) of concrete guidance that uses the capability's vocabulary (see `capability_keywords` in `exploit/injects.json`): **who** decides, **what** they do, **in what order**, **by when**. The 21 capability names, in inject order:
 
 ```
 triage  severity  incident-commander
@@ -116,7 +120,7 @@ eradication-verification  recovery-monitoring
 blameless-postmortem
 ```
 
-Grade it as you go. A draft with only the first three sections (triage, severity, incident-commander, each 50–70 words) produces:
+Grade it as you go. A draft with only the first three sections (triage, severity, incident-commander; here, the first three sections of `patched/runbook.md`) produces:
 
 ```
 [  T+0:00] Ransom notes on the file server PLAYBOOK
@@ -186,16 +190,31 @@ Each inject is a piece of news plus the capabilities a team needs to respond to 
 ```python
 parts = re.split(r"<!--\s*cap:\s*([\w-]+)\s*-->", text)
 for i in range(1, len(parts), 2):
-    words = len(re.findall(r"\w+", parts[i + 1]))
-    caps[parts[i]] = max(words, caps.get(parts[i], 0))
+    cap, why = parts[i], grade(parts[i], section_body(parts[i + 1]))
+    if cap not in results or why is None:
+        results[cap] = why
 ```
-`re.split` with a capture group returns `[before, cap1, body1, cap2, body2, ...]`, so odd indexes are tag names and the following element is that section's body. If a tag appears twice, the longer section counts.
+`re.split` with a capture group returns `[before, cap1, chunk1, cap2, chunk2, ...]`, so odd indexes are tag names and the following element is everything up to the next tag. `section_body()` then cuts that chunk at the first heading of the same or higher level as the section's own heading, so an untagged section that follows doesn't count. If a tag appears twice, the section that passes wins.
 
 ```python
-missing = [c for c in inj["requires"] if caps.get(c, 0) < MIN_WORDS]
+def grade(cap, body):
+    words = re.findall(r"\w+", body.lower())
+    if len(words) < MIN_WORDS:                      # 40: long enough to say something
+        return f"{len(words)} words < {MIN_WORDS}"
+    if len(set(words)) < MIN_DISTINCT:              # 25: not one word repeated
+        return f"{len(set(words))} distinct words < {MIN_DISTINCT}"
+    low = "\n".join(l for l in body.lower().split("\n") if not HEADING.match(l))
+    if not any(re.search(r"(?<!\w)" + re.escape(k), low) for k in KEYWORDS.get(cap, [])):
+        return f"no {cap} keywords"                 # on topic: names the subject
+    return None
+```
+Three cheap checks, each closing one way to game a word count. The keyword check skips headings, so a lorem ipsum body under a heading called "Containment" still fails.
+
+```python
+missing = [p for p in map(problem, inj["requires"]) if p]
 status = "PLAYBOOK" if not missing else "STALL"
 ```
-`MIN_WORDS = 40`. One missing capability stalls the whole inject, as in real life: having a containment plan doesn't help if nobody knows who's allowed to reset domain admin.
+`problem()` returns the bare cap name if there's no section, `cap [reason]` if the section failed, or `None` if it passed. One missing capability stalls the whole inject, as in real life: having a containment plan doesn't help if nobody knows who's allowed to reset domain admin.
 
 ```python
 if stalls:
@@ -230,10 +249,9 @@ Why it works: every inject now has a section that names an **owner**, a **criter
 
 **What it still does NOT cover:**
 
-* **The grader checks existence, not correctness.** A runbook made of 21 tags each followed by the word `word` repeated 40 times passes (tried: `EXPLOIT FAILED (runbook covers the full scenario)`). The weak runbook's wrong restore advice passes the word check too. Only a facilitated exercise with the real people proves a plan works (Stretch goal 2 adds owner and time-target checks).
+* **The grader checks that on-topic text exists, not that it's correct.** The two filler runbooks in `exploit/filler/` are rejected: `lorem_runbook.md` (lorem ipsum under every tag) fails the keyword check on all 21 capabilities, and `repeated_word_runbook.md` (each capability's first keyword repeated 40 times) fails the distinct-word check. `test.sh` asserts both. But the checks are still gameable: the same lorem ipsum with one keyword per capability stuffed into the first sentence passes (tried: `EXPLOIT FAILED (runbook covers the full scenario)`), and so would wrong advice that uses the right vocabulary. Only a facilitated exercise with the real people proves a plan works (Stretch goal 2 adds owner and time-target checks).
 * **Plans rot.** Phone numbers, retainers, the IC rota and the insurer's terms need quarterly checks (curveball C1: the named IC left 4 months ago).
 * **Cloud-only ransomware** (deleted snapshots, S3 objects re-encrypted with an attacker KMS key) needs its own section (Stretch goal 1).
-* A small inconsistency in the patched runbook: §11 sends the all-staff message "through the out-of-band channel (§14)", but out-of-band comms is §17. Fix it in your version.
 
 ## 6. Verify
 
@@ -245,13 +263,15 @@ bash test.sh
 TABLETOP: Operation GLASS HARBOR: ransomware with double extortion at a 900-person SaaS company
 Runbook: vulnerable/runbook.md
 
-[  T+0:00] Ransom notes on the file server STALL  no plan for: severity, incident-commander
+[  T+0:00] Ransom notes on the file server STALL  no plan for: triage [no triage keywords], severity, incident-commander
 ...
 [ T+Day14] After action                   STALL  no plan for: blameless-postmortem
 
 11/11 injects had no plan.
 EXPLOIT SUCCEEDED (the incident outran the runbook)
 [ok] weak runbook stalls
+[ok] grader rejects filler: exploit/filler/lorem_runbook.md
+[ok] grader rejects filler: exploit/filler/repeated_word_runbook.md
 TABLETOP: Operation GLASS HARBOR: ransomware with double extortion at a 900-person SaaS company
 Runbook: patched/runbook.md
 
@@ -272,8 +292,10 @@ PASS
 | Symptom | Cause | Fix |
 |---|---|---|
 | a section you wrote still shows in `no plan for:` | tag typo (`incident_commander`, `Severity`) or a space inside the name | exact names from Step 3; tags are `<!-- cap: name -->`, lowercase with hyphens |
-| section is long but still missing | under 40 words: the grader counts `\w+` tokens, so tables of symbols or ASCII art add little | write sentences: owner, action, order, deadline |
-| an untagged section seems to "count" | the body of a tag runs until the next tag, not the next heading | tag every section you want counted; don't rely on spill-over |
+| `cap [N words < 40]` | the grader counts `\w+` tokens, so tables of symbols or ASCII art add little | write sentences: owner, action, order, deadline |
+| `cap [N distinct words < 25]` | the section repeats the same few words | write real guidance, not padding |
+| `cap [no cap keywords]` | the body never names the subject (keywords in the heading don't count) | use the capability's vocabulary; see `capability_keywords` in `exploit/injects.json` |
+| a long section still shows as too thin | the tag is above an earlier heading, or a `##` heading inside the section ends it | put the tag directly above the section's `##` heading; use `###` for sub-headings |
 | `FileNotFoundError` | wrong path to your runbook | the path is relative to your current directory |
 | passes the grader, but in the live exercise the team still stalls | content is generic | name the role, the tool, the threshold and the time target in every section; rehearse it |
 | team wants to power everything off | old habit, also in the weak runbook | EDR network isolation keeps memory and the EDR channel |
@@ -303,5 +325,5 @@ SSO is federated to AD, and AD is compromised (domain admin). An attacker with D
 
 5. A runbook passes `run_tabletop.py`. What does that prove, and what doesn't it?
 <details><summary>Answer</summary>
-It proves every required capability has a tagged section with at least 40 words. It doesn't prove the content is correct, current, known by the people involved, or executable under stress. Only a facilitated exercise with the real participants, followed by an after-action report, tests that.
+It proves every required capability has a tagged section with at least 40 words, 25 distinct words and one of the capability's keywords. It doesn't prove the content is correct, current, known by the people involved, or executable under stress. Only a facilitated exercise with the real participants, followed by an after-action report, tests that.
 </details>

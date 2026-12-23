@@ -205,7 +205,7 @@ done
 [minute-aligned guess] boundary t=1010040.0: 10 accepted at boundary-0.5s, 0 at boundary -> 10 in 0.5 s (limit 10)
 EXPLOIT FAILED: the limit held across the window boundary
 exit code: 1
-10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=6; after 61 s: 200
+10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=6; at +5s: 429; at +6s: 200; after 61 s: 200
 LEGIT OK
 exit code: 0
 == sliding-log
@@ -213,7 +213,7 @@ exit code: 0
 [minute-aligned guess] boundary t=1010040.0: 9 accepted at boundary-0.5s, 0 at boundary -> 9 in 0.5 s (limit 10)
 EXPLOIT FAILED: the limit held across the window boundary
 exit code: 1
-10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=60; after 61 s: 200
+10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=60; at +59s: 429; at +60s: 200; after 61 s: 200
 LEGIT OK
 exit code: 0
 == sliding-counter
@@ -221,7 +221,7 @@ exit code: 0
 [minute-aligned guess] boundary t=1010040.0: 9 accepted at boundary-0.5s, 0 at boundary -> 9 in 0.5 s (limit 10)
 EXPLOIT FAILED: the limit held across the window boundary
 exit code: 1
-10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=40; after 61 s: 200
+10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=46; at +45s: 429; at +46s: 200; after 61 s: 200
 LEGIT OK
 exit code: 0
 ```
@@ -270,7 +270,15 @@ if best > limit:
 ```
 Success = more than the advertised limit inside 0.5 s.
 
-The `--legit` mode checks the contract every correct limiter must meet: 10 accepted, the 11th refused with `Retry-After`, and service back after 61 s.
+The `--legit` mode checks the contract every correct limiter must meet: 10 accepted, the 11th refused with `Retry-After`, and service back after 61 s. It also checks that `Retry-After` is *accurate*: a request 1 s before it is still refused, and a request exactly at it is admitted. A hint that's too short makes well-behaved clients retry into another 429; one that's too long wastes their quota.
+
+```python
+ra = int(h11.get("Retry-After") or 0)
+set_clock(port, t + ra - 1)
+code_early, _ = hit(port, key)        # must be 429
+set_clock(port, t + ra)
+code_ra, _ = hit(port, key)           # must be 200
+```
 
 ## 5. The fix, explained
 
@@ -282,15 +290,15 @@ The server code is identical in both versions; only `limiter.py` changes. The th
 tokens, last = self.state.get(key, (self.capacity, now))
 now = max(now, last)                    # a clock that steps backwards must not mint tokens
 tokens = min(self.capacity, tokens + (now - last) * self.rate)    # lazy refill, rate = 10/60 per s
-if tokens >= 1.0:
-    tokens -= 1.0
+if tokens >= 1.0 - 1e-9:                # epsilon: 6 s * (10/60) is 0.999... in floats
+    tokens = max(0.0, tokens - 1.0)
     self.state[key] = (tokens, now)
     return True, int(tokens), 0.0
 self.state[key] = (tokens, now)
 return False, 0, (1.0 - tokens) / self.rate                       # time until one whole token
 ```
 
-No windows means no boundaries. Refill is computed lazily from elapsed time; no background timer. `max(now, last)` protects against a clock that jumps backwards (NTP adjustments) giving free tokens.
+No windows means no boundaries. The `1e-9` tolerance matters for `Retry-After`: after an empty bucket, 6 s of refill at 10/60 tokens per second is `0.9999999999999999` in floating point, so without it the client that waits exactly the advertised 6 s would be refused. Refill is computed lazily from elapsed time; no background timer. `max(now, last)` protects against a clock that jumps backwards (NTP adjustments) giving free tokens.
 
 **Sliding window log**
 
@@ -310,12 +318,25 @@ Exactly enforces "≤ 10 in any `(now - 60, now]`". Costs up to `limit` timestam
 ```python
 prev, curr = c.get(idx - 1, 0), c.get(idx, 0)
 estimate = prev * (1.0 - frac) + curr          # frac = how far into the current window
-if estimate + 1 > self.limit:
-    return False, 0, reset
+if estimate + 1 > self.limit + 1e-9:
+    return False, 0, self._retry_after(prev, curr, idx, now)
 c[idx] = curr + 1
 ```
 
 Assumes the previous window's requests were spread evenly, and counts the part of it that still overlaps the last 60 s. At the boundary `frac = 0`, so the previous window counts in full and the burst is refused. Two counters per key; old windows are deleted (`for k in [k for k in c if k < idx - 1]: del c[k]`), which also fixes the vulnerable version's memory leak.
+
+`Retry-After` for the sliding counter needs care, because the estimate keeps changing shape as time passes:
+
+```python
+W, L = self.window, self.limit
+if prev and curr + 1 <= L:                   # 1) reachable before this window ends
+    f = 1.0 - (L - 1 - curr) / prev          #    prev*(1-f) + curr + 1 == L
+    return max(0.0, (idx + f) * W - now)
+f = max(0.0, 1.0 - (L - 1) / curr) if curr else 0.0   # 2) next window: curr*(1-f) + 1 == L
+return (idx + 1 + f) * W - now
+```
+
+Later in this window the estimate falls as `prev`'s weight decays, but it can never drop below `curr`. If `curr` alone leaves no room, you have to wait for the next window, where this window's count becomes `prev`, still at almost full weight. In the `--legit` run the 11th request arrives at t = 1,010,000 (20 s into a window) with `prev = 0, curr = 10`: at the boundary 40 s later the estimate is still `10 × (1 - 0) = 10`, and it only falls to 9 at `f = 1 - 9/10 = 0.1`, i.e. 6 s into the next window. So `Retry-After` is 46, and the functional check confirms 429 at +45 s and 200 at +46 s. (Earlier versions of this lab returned "time until this window ends", 40 s here, so a client that obeyed it was refused again. The limit itself held; only the hint was wrong, which is exactly why the functional check now tests the hint.)
 
 All three take `lock` around read-modify-write (so concurrent requests can't race past the limit within one process) and take the **clock as a constructor argument**, which is what makes them testable at the boundary at all.
 
@@ -324,23 +345,21 @@ All three take `lock` around read-modify-write (so concurrent requests can't rac
 - **Keying.** Limiting per API key does nothing against an attacker with many keys, or on unauthenticated endpoints (login, signup, reset). Key on several dimensions (IP and prefix, account, device) and add other controls.
 - **Requests aren't work.** One GraphQL request can cost 10,000× another (Lab 11.1); use cost-weighted budgets.
 - **The `/_test/clock` hook** must not exist in production builds.
-- **A small bug in the patched sliding counter's `Retry-After`:** when the previous window is empty, it reports "time until the window ends" (40 s in the `--legit` run), but at that moment the current count becomes `prev` with weight ≈1 and the request is still refused; the real wait is ~46 s. You can check it directly (run from `patched/`):
+- **`Retry-After` assumes no other traffic.** It's the earliest time a request would be admitted *if nothing else arrives on that key in between*. Concurrent clients sharing a key can still race for the freed slot. You can check the sliding-counter computation directly (run from `patched/`):
   ```bash
   cd patched && python3 -c '
   import limiter
   t=[1010000.0]; L=limiter.SlidingWindowCounter(10,60,lambda:t[0])
   for i in range(10): L.allow("k")
   ok,rem,reset=L.allow("k"); print("11th:",ok,"reset=",reset)
-  t[0]+=reset; print("at +%.0f s:"%reset, L.allow("k"))
-  for dt in (5.9, 6.1): t[0]=1010040.0+dt; print("boundary+%.1f s:"%dt, L.allow("k")[0])'; cd ..
+  for dt in (reset - 0.1, reset): t[0]=1010000.0+dt; print("at +%.1f s:"%dt, L.allow("k")[0])'; cd ..
   ```
   ```
-  11th: False reset= 40.0
-  at +40 s: (False, 0, 6.0)
-  boundary+5.9 s: False
-  boundary+6.1 s: True
+  11th: False reset= 45.999999999883585
+  at +45.9 s: False
+  at +46.0 s: True
   ```
-  The limit itself holds; only the hint to the client is too optimistic, so a well-behaved client retries once too early.
+  (`45.99999…` rather than `46.0` is floating-point noise from `1010000 / 60`; the server rounds it up to `Retry-After: 46`.)
 
 ## 6. Verify
 
@@ -361,21 +380,21 @@ Real output:
    [minute-aligned guess] boundary t=1010040.0: 10 accepted at boundary-0.5s, 0 at boundary -> 10 in 0.5 s (limit 10)
    EXPLOIT FAILED: the limit held across the window boundary
 == functional check vs patched (token-bucket) ==
-   10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=6; after 61 s: 200
+   10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=6; at +5s: 429; at +6s: 200; after 61 s: 200
    LEGIT OK
 == exploit vs patched (sliding-log) ==
    [  RateLimit-Reset=0s] boundary t=1000060.0: 9 accepted at boundary-0.5s, 1 at boundary -> 10 in 0.5 s (limit 10)
    [minute-aligned guess] boundary t=1010040.0: 9 accepted at boundary-0.5s, 0 at boundary -> 9 in 0.5 s (limit 10)
    EXPLOIT FAILED: the limit held across the window boundary
 == functional check vs patched (sliding-log) ==
-   10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=60; after 61 s: 200
+   10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=60; at +59s: 429; at +60s: 200; after 61 s: 200
    LEGIT OK
 == exploit vs patched (sliding-counter) ==
    [  RateLimit-Reset=0s] boundary t=1000060.0: 9 accepted at boundary-0.5s, 0 at boundary -> 9 in 0.5 s (limit 10)
    [minute-aligned guess] boundary t=1010040.0: 9 accepted at boundary-0.5s, 0 at boundary -> 9 in 0.5 s (limit 10)
    EXPLOIT FAILED: the limit held across the window boundary
 == functional check vs patched (sliding-counter) ==
-   10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=40; after 61 s: 200
+   10 requests: [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; 11th: 429 Retry-After=46; at +45s: 429; at +46s: 200; after 61 s: 200
    LEGIT OK
 PASS: boundary burst beats fixed window, fails against all patched limiters
 ```

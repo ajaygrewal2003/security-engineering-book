@@ -17,7 +17,7 @@ Reproduce the core of the **Capital One 2019** breach on localhost:
 
 Then patch it twice, independently:
 - **Patched IMDS** (`patched/imds_server.py`): IMDSv2 only. A session token must be obtained by `PUT` with a TTL header, `X-Forwarded-For` is refused, and there's a **hop limit of 1**.
-- **Patched app** (`patched/app.py`): an SSRF egress filter that resolves the destination once, blocks internal ranges (including encoding tricks), pins the connection to the validated IP, refuses redirects, and allows GET only.
+- **Patched app** (`patched/app.py`): an SSRF egress filter that resolves the destination once, blocks internal ranges (including encoding tricks), pins the TCP connection to the validated IP (for `https` it still sends the original hostname as TLS SNI and verifies the certificate against it), refuses redirects, and allows GET only.
 
 The lab's `127.0.0.1:20131` stands in for `169.254.169.254:80`.
 
@@ -36,7 +36,7 @@ curl 'http://127.0.0.1:20132/fetch?url=http://127.0.0.1:20131/latest/meta-data/'
 2. Write `exploit/steal_creds.py` (or read the provided one). It must print `EXPLOIT SUCCEEDED` with the `AccessKeyId`.
 3. Swap in `patched/imds_server.py` and run the exploit again. Note **two** reasons it fails: GET without a token → 401, and the token `PUT` response is dropped because the app is 2 hops away.
 4. Restart the patched IMDS with hop limit 2: `python3 patched/imds_server.py 20131 2`. Does the exploit work now? (It does, because this webhook tester lets you choose the method and headers.) That's why hop limit 1 matters for container hosts, and why IMDSv2 isn't a complete SSRF defense on its own.
-5. Run the patched app against the *vulnerable* IMDS and try every bypass: `localhost`, `2130706433`, `0x7f000001`, `127.1`, `[::ffff:127.0.0.1]`. Add a redirect bypass (run your own tiny server on port 20133 that 302s to the IMDS) and confirm that it's blocked.
+5. Run the patched app against the *vulnerable* IMDS and try every bypass: `localhost`, `2130706433`, `0x7f000001`, `127.1`, `[::ffff:127.0.0.1]`. Add a redirect bypass (run your own tiny server on port 20133 that 302s to the IMDS) and confirm that it's blocked. Which check blocks it here, and which would block it if the redirector were on a public IP?
 6. `bash test.sh` runs all four combinations.
 
 ## Hints
@@ -70,7 +70,7 @@ aws sts get-caller-identity && aws s3 ls
 ## Why the patch works
 
 - **IMDSv2:** The credential path now requires a session-oriented handshake that a URL-only SSRF can't perform. The hop limit means that even a method- and header-capable SSRF in a container (one extra hop) never receives the token. **It doesn't stop** an RCE on the instance itself, or an SSRF in a process on the host network that can set headers. It also doesn't stop anything with `http_put_response_hop_limit` ≥ 2 when the SSRF can set headers.
-- **Egress filter:** It removes the SSRF's ability to reach any internal address, which protects IMDS *and* every other internal service (Redis, Elasticsearch, Kubelet, admin panels). **It doesn't stop** SSRF to external attacker-chosen hosts, or bugs in the filter itself. Prefer an egress proxy with an allowlist where you can.
+- **Egress filter:** It removes the SSRF's ability to reach any internal address, which protects IMDS *and* every other internal service (Redis, Elasticsearch, Kubelet, admin panels). **It doesn't stop** SSRF to external attacker-chosen hosts, or bugs in the filter itself. Prefer an egress proxy with an allowlist where you can. Pinning the IP must not break TLS: `PinnedHTTPSConnection` opens TCP to the checked IP but wraps the socket with `server_hostname=<original host>`, so SNI and certificate hostname checks still use the name (SOLUTION.md §5 demonstrates this).
 - **The third layer** (not simulated here) is least privilege on the instance role. Capital One's WAF role could list and read 700+ buckets. In production also add the **GuardDuty** finding `UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS`, and the `aws:EC2InstanceSourceVPC` / `aws:EC2InstanceSourcePrivateIPv4` condition keys, which are only present on instance-credential calls. Use them in an SCP/RCP to deny instance credentials when they're used from outside your VPC.
 
 ## Detection idea

@@ -105,7 +105,7 @@ RTO targets come from the business impact analysis. The Exec Liaison communicate
 <!-- cap: internal-comms -->
 ## 11. Internal communications
 
-- Within 1 hour: an all-staff message from the Comms Lead through the out-of-band channel (§14). What's happening, what to do (don't power off machines, don't discuss externally, report anything odd to `sec-oncall`), and when the next update is.
+- Within 1 hour: an all-staff message from the Comms Lead through the out-of-band channel (§17). What's happening, what to do (don't power off machines, don't discuss externally, report anything odd to `sec-oncall`), and when the next update is.
 - Status template: *Current state · Impact · What we're doing · What we need from you · Next update at HH:MM*.
 - Remind staff of the social-media policy. Ask, don't punish. Remove posts quietly.
 

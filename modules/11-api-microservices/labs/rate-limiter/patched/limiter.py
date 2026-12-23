@@ -36,8 +36,8 @@ class TokenBucket:
             tokens, last = self.state.get(key, (self.capacity, now))
             now = max(now, last)                    # a clock that steps backwards must not mint tokens
             tokens = min(self.capacity, tokens + (now - last) * self.rate)
-            if tokens >= 1.0:
-                tokens -= 1.0
+            if tokens >= 1.0 - 1e-9:                # epsilon: 6 s * (10/60) is 0.999... in floats
+                tokens = max(0.0, tokens - 1.0)
                 self.state[key] = (tokens, now)
                 return True, int(tokens), 0.0
             self.state[key] = (tokens, now)
@@ -82,15 +82,26 @@ class SlidingWindowCounter:
                 del c[k]
             prev, curr = c.get(idx - 1, 0), c.get(idx, 0)
             estimate = prev * (1.0 - frac) + curr
-            if estimate + 1 > self.limit:
-                # earliest time the weighted estimate drops enough (bounded by the window end)
-                reset = (idx + 1) * self.window - now
-                if prev:
-                    need = (estimate + 1 - self.limit) / prev * self.window
-                    reset = min(reset, need)
-                return False, 0, reset
+            if estimate + 1 > self.limit + 1e-9:            # epsilon: float noise must not refuse
+                return False, 0, self._retry_after(prev, curr, idx, now)
             c[idx] = curr + 1
             return True, int(self.limit - estimate - 1), 0.0
+
+    def _retry_after(self, prev, curr, idx, now):
+        """Seconds until estimate + 1 <= limit, assuming no other requests arrive meanwhile.
+
+        Later in THIS window the estimate is prev*(1-f) + curr: it falls as prev's weight
+        decays, but never below curr. In the NEXT window this window's count becomes
+        `prev`, so the estimate is curr*(1-f): with curr == limit it is still `limit` at
+        the boundary and only drops below limit-1 a fraction (limit-1)/curr... into it.
+        (Two windows ahead both counts have aged out, so f <= 1 below always suffices.)
+        """
+        W, L = self.window, self.limit
+        if prev and curr + 1 <= L:                   # 1) reachable before this window ends
+            f = 1.0 - (L - 1 - curr) / prev          #    prev*(1-f) + curr + 1 == L
+            return max(0.0, (idx + f) * W - now)
+        f = max(0.0, 1.0 - (L - 1) / curr) if curr else 0.0   # 2) next window: curr*(1-f) + 1 == L
+        return (idx + 1 + f) * W - now
 
 
 ALGORITHMS = {cls.name: cls for cls in (TokenBucket, SlidingWindowLog, SlidingWindowCounter)}

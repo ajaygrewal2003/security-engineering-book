@@ -204,7 +204,13 @@ def train(X, Y, epochs=40, lr=1.0, clip=1.0, sigma=2.0, l2=0.01, seed=0):
     m["w"] = [w - lr * ((gw_j + rng.gauss(0, sigma * clip)) / n + l2 * w) for ...]
 ```
 Measured: MI advantage drops to ≈ 0.1 while test accuracy is ≈ 0.71 (better than the overfit
-model, because the noise and L2 also regularize).
+model). Be careful what you credit, though. The lab's `exploit/sweep.py` changes one knob at a
+time: at the patched recipe's 40 full-batch epochs, plain gradient descent with no clipping or
+noise already gets ≈ 0.08, so the empirical drop comes from short training, not from the noise.
+Holding training at 400 epochs (non-private advantage 0.40), noise only lowers the attack once σ
+is large: σ = 16 → 0.17, σ = 64 → 0.03, with test accuracy falling from 0.70 to 0.56. What the
+noise buys at any σ is the possibility of a formal ε via an accountant, not a guaranteed
+empirical drop against one attack.
 
 ### 3.4 Differential privacy in one page
 A randomized algorithm M is **(ε, δ)-differentially private** if for all datasets D, D′ differing
@@ -578,7 +584,9 @@ Overfitting means the model's behaviour on training points differs from its beha
 points. That difference is exactly the signal membership inference exploits. Reducing overfitting
 (regularization, early stopping, more data) reduces average MI risk but gives no guarantee:
 well-generalizing models can still memorize outliers. DP provides the guarantee; good
-generalization is a side benefit (as in the lab, where DP-SGD improved test accuracy).
+generalization is a side benefit. In the lab, the patched recipe improved test accuracy, but
+its sweep shows that came from training less, not from the noise; at equal training length,
+more noise lowered both the attack's advantage and accuracy.
 </details>
 
 <details><summary>14. How does model extraction enable other attacks?</summary>

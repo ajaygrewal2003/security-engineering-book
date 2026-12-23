@@ -278,26 +278,30 @@ python3 guard/no_raw_sql.py patched/; echo rc=$?
 ```
 
 ```
-vulnerable/app.py:122: dynamic SQL passed to .execute(); use saferoad.select/insert (see docs/paved-road.md)
+vulnerable/app.py:122: dynamic SQL passed to .execute(); use saferoad.select/insert (see modules/26-security-architecture/README.md#3-secure-by-default-and-paved-roads)
 no_raw_sql: 1 violation(s) in 1 file(s)
 rc=1
 no_raw_sql: 0 violation(s) in 2 file(s)
 rc=0
 ```
 
-Line 122 is `rows = DB.execute(sql).fetchall()`; the guard knew `sql` was tainted because it was assigned from an f-string on line 119. The parameterized `execute("... ?", (...))` calls in the same file are fine. (`docs/paved-road.md` in the message is the kind of link a real org would put there; it doesn't exist in this repo.)
+Line 122 is `rows = DB.execute(sql).fetchall()`; the guard knew `sql` was tainted because it was assigned from an f-string on line 119. The parameterized `execute("... ?", (...))` calls in the same file are fine. The message links to the module README's section 3, *Secure-by-default and paved roads*: a lint that tells you *what to do instead* gets fixed, one that only says "no" gets suppressed.
 
-The guard is a heuristic, not a proof. Save this as `sneaky.py` in a scratch directory **outside** the lab (never inside `vulnerable/` or `patched/`, which `test.sh` scans):
+Besides f-strings, `+`, `%` and `.format`, the guard also flags `" ".join([...])` with any non-constant part, and taints a variable that is extended with `sql += <non-constant>`. But it is a heuristic, not a proof. Save this as `sneaky.py` in a scratch directory **outside** the lab (never inside `vulnerable/` or `patched/`, which `test.sh` scans):
 
 ```python
 import sqlite3
 db = sqlite3.connect(":memory:")
+def build(q):
+    return "SELECT * FROM notes WHERE id = " + q
 def search(q):
+    db.execute(build(q))                         # helper function: not followed
     sql = "SELECT * FROM notes WHERE title LIKE '%"
-    sql += q + "%'"                              # AugAssign: not tracked
-    db.execute(sql)
-    db.execute(" ".join(["SELECT * FROM notes WHERE id =", q]))   # str.join: not tracked
-    db.execute(f"SELECT * FROM notes WHERE id = {q}")             # caught
+    sql += q + "%'"                              # AugAssign: tracked
+    query = sql
+    db.execute(query)                            # alias of a tainted name: not tracked
+    db.execute(sql)                              # caught
+    db.execute(" ".join(["SELECT * FROM notes WHERE id =", q]))   # str.join: caught
 ```
 
 ```bash
@@ -306,12 +310,13 @@ python3 <path-to-repo>/modules/26-security-architecture/labs/paved-road/guard/no
 ```
 
 ```
-sneaky.py:8: dynamic SQL passed to .execute(); use saferoad.select/insert (see docs/paved-road.md)
-no_raw_sql: 1 violation(s) in 1 file(s)
+sneaky.py:11: dynamic SQL passed to .execute(); use saferoad.select/insert (see modules/26-security-architecture/README.md#3-secure-by-default-and-paved-roads)
+sneaky.py:12: dynamic SQL passed to .execute(); use saferoad.select/insert (see modules/26-security-architecture/README.md#3-secure-by-default-and-paved-roads)
+no_raw_sql: 2 violation(s) in 1 file(s)
 rc=1
 ```
 
-Only the f-string on line 8 is caught; lines 6 and 7 are injectable and pass. That's why the real defense is the library design (`Database` refuses strings) plus banning `import sqlite3` outside `saferoad.py`; the lint just makes the common mistake loud.
+Lines 11 (`sql` was tainted by the `+=` on line 8) and 12 (`str.join`) are caught. Lines 6 and 10 are just as injectable and pass: the guard doesn't look inside helper functions (`build(q)` returns concatenated SQL), and it doesn't follow aliases (`query = sql` copies a tainted value into a name it never marked). That's why the real defense is the library design (`Database` refuses strings) plus banning `import sqlite3` outside `saferoad.py`; the lint just makes the common mistake loud.
 
 ### Step 10 — Stop the servers
 
@@ -411,15 +416,28 @@ The handlers side by side:
 | IDOR | `@requires` loads the object and calls `is_allowed` **before** the handler; `is_allowed` denies if no policy, no user, the rule raises, or returns anything but literal `True` | Deny by default; rules live in one registry you can review. |
 | IDOR (enumeration) | Deny → `NotFound()` (404) | Same response as a nonexistent ID. |
 | Forgotten authz | `Router.add` raises unless the handler has `_authz` (set by `@requires`/`@authenticated`/`@public`) | Forgetting authz is a startup crash, the cheapest place to find it. |
-| Error leaks | `_dispatch` maps `TypeError/ValueError/KeyError` to a generic `400 bad request` | No more SQLite error text in responses. |
+| Error leaks | `_dispatch` maps `TypeError/ValueError/KeyError` to a generic `400 bad request`, and rejects a POST body that isn't a JSON object with the same 400 | No more SQLite error text in responses, and no dropped connections on odd input. |
+
+The body check is easy to see with the patched server running (Step 1):
+
+```bash
+P=http://127.0.0.1:23002
+curl -s -w ' HTTP %{http_code}\n' -X POST $P/login -d '[1,2]'
+curl -s -w ' HTTP %{http_code}\n' -X POST $P/login -d '"alice"'
+```
+
+```
+{"error": "bad request"} HTTP 400
+{"error": "bad request"} HTTP 400
+```
 
 **What it still does NOT cover:**
 - **Wrong policy logic.** `return True` in `can_read_note` reintroduces IDOR; the library can't know your business rules.
 - **Other HTML contexts.** `html.escape` is right for element bodies and quoted attributes, not for `<script>` blocks, `href="javascript:..."`, or CSS. Use context-aware templating.
 - **`Markup()` misuse** and `@public` misuse: they're the escape hatches; track them in review.
-- **Bypasses the lint misses** (Step 9: `+=`, `str.join`, a second DB driver). Ban `import sqlite3` outside the library.
+- **Bypasses the lint misses** (Step 9: SQL built in a helper function, a tainted value copied to a new name, a second DB driver). Ban `import sqlite3` outside the library.
 - **Business-logic bugs**, CSRF (tokens are bearer headers here, so not an issue for this API, but a cookie-based version would need it), weak password hashing (still SHA-256, see the code comment).
-- **Robustness edge:** a JSON body that isn't an object (e.g. `[1,2]`) makes `ctx.body.get` raise `AttributeError`, which `_dispatch` doesn't catch, so the server drops the connection (`curl: (52) Empty reply from server`) instead of returning 400. Not a security hole here, but it shows that "map every error to a safe response" needs a catch-all.
+- **Errors the library didn't anticipate.** `_dispatch` checks that a POST body is a JSON object before any handler sees it, so `[1,2]` or `"alice"` gets a clean 400 (earlier versions let `ctx.body.get` raise `AttributeError` and dropped the connection). An exception type nobody listed would still escape the mapping; a production framework adds a final catch-all that returns a generic 500 and logs the details server-side.
 
 ## 6. Verify
 
@@ -447,6 +465,8 @@ PASS: idor succeeds against vulnerable
 [idor] status=404 read_bob_note=False
 EXPLOIT FAILED
 PASS: idor blocked by patched
+non-object JSON bodies -> [400, 400, 400]
+PASS: patched rejects non-object JSON bodies with 400
 PASS: guard flags raw SQL in vulnerable/
 no_raw_sql: 0 violation(s) in 2 file(s)
 PASS: guard accepts patched/

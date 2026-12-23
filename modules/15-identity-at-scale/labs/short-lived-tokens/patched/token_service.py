@@ -10,6 +10,8 @@ is still a secret - in production the client authenticates with workload identit
 (SPIFFE SVID, cloud instance identity, K8s projected SA token) instead.
 
 Env: SIGNING_KEY (hex), SIGNING_KID, CLIENT_SECRET_REPORTS_UI, TOKEN_TTL (default 300)
+     The service signs with exactly ONE key; to rotate, restart it with the new SIGNING_KEY/KID
+     once every API has that key in its VERIFY_KEYS.
 Usage: token_service.py <port>
 """
 import hmac

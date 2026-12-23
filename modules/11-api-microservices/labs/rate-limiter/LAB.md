@@ -35,7 +35,7 @@ for i in $(seq 12); do curl -s -o /dev/null -w '%{http_code} ' localhost:19203/a
    - `TokenBucket(limit, window, clock)`: capacity `limit`, refill `limit/window` per second, lazy refill on each call.
    - `SlidingWindowLog`: a deque of accepted timestamps per key.
    - `SlidingWindowCounter`: `prev * (1 - elapsed/window) + curr`.
-4. Run `bash test.sh`. The exploit must fail against all three, and each must pass a functional check (10 accepted, the 11th gets 429 with `Retry-After`, and service resumes after the window).
+4. Run `bash test.sh`. The exploit must fail against all three, and each must pass a functional check: 10 accepted, the 11th gets 429 with `Retry-After`, a request 1 s before `Retry-After` is still refused while one made exactly at `Retry-After` succeeds, and service resumes after the window. (For the sliding counter, work out when the estimate really drops: with an empty previous window, the end of the current window is too early.)
 
 <details><summary>Hint 1: token bucket in four lines</summary>
 Store <code>(tokens, last)</code> per key. On each request: <code>tokens = min(cap, tokens + (now - last) * rate)</code>, <code>last = now</code>; if <code>tokens &gt;= 1</code>, subtract 1 and allow. No background timer is needed.
@@ -58,8 +58,8 @@ class TokenBucket:
             tokens, last = self.state.get(key, (self.capacity, now))
             now = max(now, last)                           # never mint tokens from a clock step back
             tokens = min(self.capacity, tokens + (now - last) * self.rate)
-            if tokens >= 1.0:
-                self.state[key] = (tokens - 1.0, now); return True, ...
+            if tokens >= 1.0 - 1e-9:                       # float tolerance (see SOLUTION)
+                self.state[key] = (max(0.0, tokens - 1.0), now); return True, ...
             self.state[key] = (tokens, now); return False, 0, (1.0 - tokens) / self.rate
 
 class SlidingWindowLog:

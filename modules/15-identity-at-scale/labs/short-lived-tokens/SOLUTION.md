@@ -1,6 +1,6 @@
 # Solution — Lab 15a From a leaked static API key to short-lived, audience-bound tokens
 
-> **Spoiler warning.** This walks through all three credential thefts, every check in `verify()`, the three "break it on purpose" experiments (including an `alg: none` forgery), and a key rotation. Try the hints in [LAB.md](LAB.md) first.
+> **Spoiler warning.** This walks through all three credential thefts, every check in `verify()`, the three "break it on purpose" experiments (including an `alg: none` forgery), and a config-only key rotation. Try the hints in [LAB.md](LAB.md) first.
 >
 > **Time to follow along:** 45–60 minutes. **Where to run it:** any shell with Python 3 (stdlib) and `git`; `curl` is optional (Linux or macOS). All commands run from the lab directory:
 > `cd modules/15-identity-at-scale/labs/short-lived-tokens`
@@ -97,7 +97,7 @@ kill $P1 $P2; wait $P1 $P2 2>/dev/null
 client: 200 {"service": "reports-api", "data": "Q3 revenue: $12.4M"}
 DEBUG GET http://127.0.0.1:20152/data headers={'Authorization': 'Bearer sk_live_REDACTED_LAB_KEY'}
 [1] scanning git history
-    found sk_live_914f... -> billing-api 200 {'service': 'billing-api', 'data': 'card-on-file for 18,204 customers'}
+    found sk_live_REDA... -> billing-api 200 {'service': 'billing-api', 'data': 'card-on-file for 18,204 customers'}
 [2] credential from leaked log
     waiting 3.0s so any short-lived token expires...
     replay after expiry -> reports-api 200 {'service': 'reports-api', 'data': 'Q3 revenue: $12.4M'}
@@ -175,7 +175,7 @@ kill $P0 $P1 $P2; wait $P0 $P1 $P2 2>/dev/null
 
 ```
 [1] scanning git history
-    found sk_live_914f... -> billing-api 401 {'error': 'invalid token: malformed'}
+    found sk_live_REDA... -> billing-api 401 {'error': 'invalid token: malformed'}
 [2] credential from leaked log
     waiting 7.0s so any short-lived token expires...
     replay after expiry -> reports-api 401 {'error': 'invalid token: expired'}
@@ -255,7 +255,7 @@ run "$S/noaud" 1 7
 
 ```
 [1] scanning git history
-    found sk_live_914f... -> billing-api 401 {'error': 'invalid token: malformed'}
+    found sk_live_REDA... -> billing-api 401 {'error': 'invalid token: malformed'}
 [2] credential from leaked log
     replay after expiry -> reports-api 200 {'service': 'reports-api', 'caller': 'reports-ui', 'data': 'Q3 revenue: $12.4M'}
 [3] same credential, wrong audience
@@ -263,7 +263,7 @@ run "$S/noaud" 1 7
 EXPLOIT SUCCEEDED (expired replay, cross-audience replay)
 rc=0
 [1] scanning git history
-    found sk_live_914f... -> billing-api 401 {'error': 'invalid token: malformed'}
+    found sk_live_REDA... -> billing-api 401 {'error': 'invalid token: malformed'}
 [2] credential from leaked log
     waiting 7.0s so any short-lived token expires...
     replay after expiry -> reports-api 401 {'error': 'invalid token: expired'}
@@ -273,7 +273,7 @@ EXPLOIT FAILED
 rc=1
 ```
 
-With no wait (`--wait 0`), billing accepts the reports token: the cross-audience replay succeeds. (The label "replay after expiry" is the exploit's fixed text; with no wait the token isn't expired yet.) With `--wait 7`, the expiry check still saves you, because the controls are layered. **That's why you need to try this one with a short wait**: LAB.md's "remove the aud check → the cross-audience replay succeeds" only shows up inside the TTL window.
+With no wait (`--wait 0`, as LAB.md step 4 says), billing accepts the reports token: the cross-audience replay succeeds. (The label "replay after expiry" is the exploit's fixed text; with no wait the token isn't expired yet.) With `--wait 7`, the expiry check still saves you, because the controls are layered. That's why this experiment needs `--wait 0`: a missing `aud` check only shows up inside the TTL window.
 
 **(b) `TOKEN_TTL=3600`, real patched code.**
 
@@ -283,7 +283,7 @@ run patched 3600 7
 
 ```
 [1] scanning git history
-    found sk_live_914f... -> billing-api 401 {'error': 'invalid token: malformed'}
+    found sk_live_REDA... -> billing-api 401 {'error': 'invalid token: malformed'}
 [2] credential from leaked log
     waiting 7.0s so any short-lived token expires...
     replay after expiry -> reports-api 200 {'service': 'reports-api', 'caller': 'reports-ui', 'data': 'Q3 revenue: $12.4M'}
@@ -331,27 +331,116 @@ No key needed: the attacker writes any `sub`, `aud` and a one-year `exp`, with a
 
 ### Step 7 — Rotate the signing key without downtime (LAB.md Step 5)
 
-`patched/api_server.py` loads a single key into `KEYS`, but `verify()` already supports several keyed by `kid`. Exercise the rotation phases directly on the library:
+Rotation is a **configuration** change; no code is edited. Each API loads every key it accepts from `VERIFY_KEYS`, and `verify()` picks one by the token's `kid` header:
+
+```python
+def load_keys(env=os.environ) -> dict:
+    spec = env.get("VERIFY_KEYS", "").strip()
+    if not spec:                                   # back-compat: single key
+        return {env.get("SIGNING_KID", "k1"): bytes.fromhex(env["SIGNING_KEY"])}
+    keys = {}
+    for item in spec.split(","):                   # "k1:<hex>,k2:<hex>"
+        kid, sep, hexkey = item.strip().partition(":")
+        ...                                        # bad/duplicate kid, non-hex or < 32-byte key -> refuse to start
+        keys[kid] = key
+    return keys
+```
+
+The token service still signs with exactly one key (`SIGNING_KEY` / `SIGNING_KID`). Run the three phases against reports-api, with `TOKEN_TTL=60` so the first token is still alive at the end (stop the Step 4/6 servers first):
+
+```bash
+K1=$SIGNING_KEY                                    # the key from Step 4
+K2=$(python3 -c 'import secrets;print(secrets.token_hex(32))')
+export TOKEN_TTL=60
+replay() { TOK=$(sed -n "s/.*Bearer \([^']*\)'.*/\1/p" "$1" | head -1); curl -s -H "Authorization: Bearer $TOK" http://127.0.0.1:20152/data; echo; }
+kid() { sed -n "s/.*Bearer \([^.]*\)\..*/\1/p" "$1" | head -1 | python3 -c "import sys,base64,json;s=sys.stdin.read().strip();print(json.loads(base64.urlsafe_b64decode(s+'='*(-len(s)%4)))['kid'])"; }
+
+echo "-- phase 0: issuer k1, API accepts k1"
+SIGNING_KEY=$K1 SIGNING_KID=k1 python3 patched/token_service.py 20150 & TS=$!
+VERIFY_KEYS="k1:$K1" python3 patched/api_server.py 20152 reports-api & API=$!
+sleep 1
+: > /tmp/rot-k1.log; python3 patched/client.py http://127.0.0.1:20150 http://127.0.0.1:20152 /tmp/rot-k1.log
+echo "token kid: $(kid /tmp/rot-k1.log)"
+
+echo "-- phase 1: API accepts k1 AND k2 (issuer still k1)"
+kill $API; wait $API 2>/dev/null
+VERIFY_KEYS="k1:$K1,k2:$K2" python3 patched/api_server.py 20152 reports-api & API=$!
+sleep 1
+replay /tmp/rot-k1.log
+
+echo "-- phase 2: issuer switched to k2"
+kill $TS; wait $TS 2>/dev/null
+SIGNING_KEY=$K2 SIGNING_KID=k2 python3 patched/token_service.py 20150 & TS=$!
+sleep 1
+: > /tmp/rot-k2.log; python3 patched/client.py http://127.0.0.1:20150 http://127.0.0.1:20152 /tmp/rot-k2.log
+echo "token kid: $(kid /tmp/rot-k2.log)"
+replay /tmp/rot-k1.log
+
+echo "-- phase 3: k1 retired from the API"
+kill $API; wait $API 2>/dev/null
+VERIFY_KEYS="k2:$K2" python3 patched/api_server.py 20152 reports-api & API=$!
+sleep 1
+replay /tmp/rot-k2.log
+replay /tmp/rot-k1.log
+kill $TS $API; wait $TS $API 2>/dev/null
+```
+
+```
+-- phase 0: issuer k1, API accepts k1
+client: 200 {"service": "reports-api", "caller": "reports-ui", "data": "Q3 revenue: $12.4M"}
+token kid: k1
+-- phase 1: API accepts k1 AND k2 (issuer still k1)
+{"service": "reports-api", "caller": "reports-ui", "data": "Q3 revenue: $12.4M"}
+-- phase 2: issuer switched to k2
+client: 200 {"service": "reports-api", "caller": "reports-ui", "data": "Q3 revenue: $12.4M"}
+token kid: k2
+{"service": "reports-api", "caller": "reports-ui", "data": "Q3 revenue: $12.4M"}
+-- phase 3: k1 retired from the API
+{"service": "reports-api", "caller": "reports-ui", "data": "Q3 revenue: $12.4M"}
+{"error": "invalid token: unknown kid"}
+```
+
+```
+            issuer signs with   API VERIFY_KEYS   old k1 token   new tokens
+ phase 0    k1                  k1                OK             (k1) OK
+ phase 1    k1                  k1,k2             OK             (k1) OK
+ phase 2    k2                  k1,k2             OK (in flight) (k2) OK
+ phase 3    k2                  k2                unknown kid    (k2) OK      <- only after max TTL + SKEW
+```
+
+The legitimate client never failed, and the `k1` token issued before the switch kept working through phase 2. Phase 3 here runs early on purpose, to show what retiring a key does to a token that is still alive: `unknown kid`. In production you start phase 3 only after *max TTL + SKEW* (here 60 + 5 s), when every `k1` token has expired anyway. In a real deployment each "restart" is a rolling restart of the replicas with the new config.
+
+**The wrong order breaks things.** Switch the issuer to `k2` *before* the APIs know `k2`, and every new token fails:
+
+```bash
+SIGNING_KEY=$K2 SIGNING_KID=k2 python3 patched/token_service.py 20150 & TS=$!
+VERIFY_KEYS="k1:$K1" python3 patched/api_server.py 20152 reports-api & API=$!
+sleep 1
+TOK=$(curl -s -X POST -d "{\"client_id\":\"reports-ui\",\"client_secret\":\"$CLIENT_SECRET_REPORTS_UI\",\"audience\":\"reports-api\"}" http://127.0.0.1:20150/token \
+      | python3 -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+curl -s -H "Authorization: Bearer $TOK" http://127.0.0.1:20152/data; echo
+kill $TS $API; wait $TS $API 2>/dev/null
+```
+
+```
+{"error": "invalid token: unknown kid"}
+```
+
+So the order is: (1) deploy **verifiers** with both keys, (2) switch the **issuer** to `k2`, (3) wait at least *max TTL + SKEW*, (4) remove `k1` from the verifiers.
+
+Why the wait is TTL **plus SKEW**: `verify()` accepts a token until `exp + SKEW`. On the library directly:
 
 ```bash
 python3 - <<'EOF'
 import sys, secrets, time
 sys.path.insert(0, "patched")
 from tokens import issue, verify, InvalidToken
-old, new = secrets.token_bytes(32), secrets.token_bytes(32)
+old = secrets.token_bytes(32)
 def check(label, tok, keys, now=None):
     try:
         c = verify(tok, keys, "reports-api", now=now); print(f"{label:46} OK   sub={c['sub']} kid-set={sorted(keys)}")
     except InvalidToken as e:
         print(f"{label:46} FAIL {e}  kid-set={sorted(keys)}")
-t1 = issue("reports-ui", "reports-api", 300, old, "k1")
-check("phase1: token signed k1", t1, {"k1": old, "k2": new})          # APIs accept k1+k2; service signs k1
-t2 = issue("reports-ui", "reports-api", 300, new, "k2")
-check("phase2: token signed k2", t2, {"k1": old, "k2": new})          # service switches to k2
-check("phase2: old k1 token still in flight", t1, {"k1": old, "k2": new})
-check("phase3: k1 dropped, k2 token", t2, {"k2": new})                # after max TTL + SKEW
-check("phase3: k1 dropped, old k1 token", t1, {"k2": new})
-check("too early: k1 token at t+10s, k1 dropped", t1, {"k2": new}, now=time.time() + 10)
 t = issue("reports-ui", "reports-api", 1, old, "k1"); now = time.time()
 check("TTL=1: at +5s (inside SKEW)", t, {"k1": old}, now=now + 5)
 check("TTL=1: at +7s", t, {"k1": old}, now=now + 7)
@@ -359,17 +448,11 @@ EOF
 ```
 
 ```
-phase1: token signed k1                        OK   sub=reports-ui kid-set=['k1', 'k2']
-phase2: token signed k2                        OK   sub=reports-ui kid-set=['k1', 'k2']
-phase2: old k1 token still in flight           OK   sub=reports-ui kid-set=['k1', 'k2']
-phase3: k1 dropped, k2 token                   OK   sub=reports-ui kid-set=['k2']
-phase3: k1 dropped, old k1 token               FAIL unknown kid  kid-set=['k2']
-too early: k1 token at t+10s, k1 dropped       FAIL unknown kid  kid-set=['k2']
 TTL=1: at +5s (inside SKEW)                    OK   sub=reports-ui kid-set=['k1']
 TTL=1: at +7s                                  FAIL expired  kid-set=['k1']
 ```
 
-The order is: (1) deploy **verifiers** with both keys, (2) switch the **issuer** to `k2`, (3) wait at least *max TTL + SKEW* so every `k1` token has expired, (4) remove `k1` from verifiers. Dropping `k1` before step 3 rejects live tokens ("too early"). The last two lines show the SKEW window: a 1-second token is still accepted 5 s later.
+A 1-second token is still accepted 5 s later, so a key can only be retired once `TTL + SKEW` has passed since the last token it signed.
 
 ## 4. The exploit, explained line by line
 
@@ -410,7 +493,7 @@ Any 200 with data counts as a win.
 | Caller identity | anonymous | `sub`, returned and loggable | `claims["sub"]` |
 | Old key | accepted | not a token → `malformed` | APIs no longer read `API_KEY` |
 | Algorithm | — | fixed to HS256 | `tokens.py` line 61 |
-| Rotation | change the key everywhere at once | `kid` → multiple keys | `keys.get(header.get("kid"))` |
+| Rotation | change the key everywhere at once | config only: `VERIFY_KEYS` holds several keys, `kid` picks one | `load_keys()` in `api_server.py`; `keys.get(header.get("kid"))` |
 
 **What it does NOT cover:**
 
@@ -429,7 +512,7 @@ bash test.sh; echo "rc=$?"
 ```
 == vulnerable: one static key everywhere
 [1] scanning git history
-    found sk_live_lVTQ... -> billing-api 200 {'service': 'billing-api', 'data': 'card-on-file for 18,204 customers'}
+    found sk_live_REDA... -> billing-api 200 {'service': 'billing-api', 'data': 'card-on-file for 18,204 customers'}
 [2] credential from leaked log
     waiting 3.0s so any short-lived token expires...
     replay after expiry -> reports-api 200 {'service': 'reports-api', 'data': 'Q3 revenue: $12.4M'}
@@ -439,18 +522,22 @@ EXPLOIT SUCCEEDED (git-history key, expired replay, cross-audience replay)
 == patched: short-lived signed audience-bound tokens; static key revoked
 client: 200 {"service": "reports-api", "caller": "reports-ui", "data": "Q3 revenue: $12.4M"}
 [1] scanning git history
-    found sk_live_lVTQ... -> billing-api 401 {'error': 'invalid token: malformed'}
+    found sk_live_REDA... -> billing-api 401 {'error': 'invalid token: malformed'}
 [2] credential from leaked log
     waiting 7.0s so any short-lived token expires...
     replay after expiry -> reports-api 401 {'error': 'invalid token: expired'}
 [3] same credential, wrong audience
     -> billing-api 401 {'error': "invalid token: audience 'reports-api' is not 'billing-api'"}
 EXPLOIT FAILED
+== patched: signing-key rotation k1 -> k2 by config only (VERIFY_KEYS / SIGNING_KEY)
+    phase 2, in-flight k1 token: 200 {"service": "reports-api", "caller": "reports-ui", "data": "Q3 revenue: $12.4M"}
+    phase 3, k1 retired, k1 token: 401 {"error": "invalid token: unknown kid"}
+    k2 tokens verified in phases 2 and 3: legit client never failed
 PASS
 rc=0
 ```
 
-`test.sh` takes about 15 seconds (two deliberate waits). It uses ports 20150–20152 and a temp dir, and kills its servers on exit. Stop your own servers on those ports first.
+`test.sh` takes about 12 seconds (two deliberate waits). It runs three scenarios: the exploit against the vulnerable setup (must succeed), the exploit against the patched setup (must fail, while the legit client still works), and a `k1` → `k2` signing-key rotation done purely through `VERIFY_KEYS` / `SIGNING_KEY` (the legit client must work in every phase, an in-flight `k1` token must verify until `k1` is retired, and must get `unknown kid` after). It uses ports 20150–20152 and a temp dir, and kills its servers on exit. Stop your own servers on those ports first.
 
 ## 7. If you're stuck / common mistakes
 
@@ -462,7 +549,8 @@ rc=0
 | Patched exploit says `EXPLOIT SUCCEEDED (expired replay)` | `TOKEN_TTL` left at a large value, or `--wait` < TTL + 5 s skew | `TOKEN_TTL=1` and `--wait 7` |
 | Removing the `aud` check "doesn't break anything" | The token already expired during `--wait 7` | Use `--wait 0` (Step 6a) |
 | `client.py` gets `HTTP Error 401: Unauthorized` from the token service | `CLIENT_SECRET_REPORTS_UI` differs between token service and client | Export it once, then start both from that shell |
-| After rotation, clients get `unknown kid` | You dropped the old key before max TTL + SKEW | Keep both keys on verifiers until all old tokens expire |
+| After rotation, clients get `unknown kid` | You dropped the old key before max TTL + SKEW, or switched the issuer before the APIs had the new key | Order: add the new key to `VERIFY_KEYS` → switch `SIGNING_KEY`/`SIGNING_KID` → wait → drop the old key |
+| API exits with `VERIFY_KEYS: bad or duplicate entry ...` | Wrong format, e.g. `k1=<hex>` or a space-separated list | `VERIFY_KEYS="k1:<hex>,k2:<hex>"` (colon inside, comma between) |
 
 ## 8. Check your understanding
 

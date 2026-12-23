@@ -58,6 +58,18 @@ curl -s localhost:19201/graphql -d '{"query":"{ users(first: 2) { name posts(fir
 
 `extensions.resolverCalls` is the lab's work meter: 1 (`users`) + 2 (`name`) + 2 (`posts`) + 2 (`title`) = 7.
 
+Arguments are typed: `first` must be an integer. A string is a client error, so even the vulnerable server answers 400 rather than running anything:
+
+```bash
+curl -s -w ' HTTP %{http_code}\n' localhost:19201/graphql -d '{"query":"{ users(first: \"x\") { name } }"}'
+```
+
+```
+{"errors": [{"message": "argument 'first' on 'users' must be an integer, got 'x'"}]} HTTP 400
+```
+
+(Earlier versions of this lab passed `first` straight to `int()`, so a string raised an uncaught `ValueError` and the connection closed with an empty reply. Crashing a request handler on bad input is a small DoS in its own right; the resolver now raises `BadArgument`, which the server maps to 400.)
+
 ### Step 2 — Map the schema with introspection (LAB step 1)
 
 ```bash
@@ -153,7 +165,7 @@ EXPLOIT SUCCEEDED: a single small request forced unbounded server work
 exit code: 0
 ```
 
-All three exceed the 25,000-call threshold. (The comments in `exploit.py` say "~41k" and "~65k"; the real numbers are the ones printed above.)
+All three exceed the 25,000-call threshold: 28,621 for the deep query, 40 × 1,121 = 44,840 for the aliases and 30 × 1,121 = 33,630 for the batch, the same numbers as the comments in `exploit.py`.
 
 ### Step 7 — The patched server (LAB step 5)
 
@@ -191,6 +203,16 @@ curl -s localhost:19201/graphql -d '{"query":"{ a: user(id: 1) { name } b: user(
 {"errors": [{"message": "query cost 3363 exceeds 2000"}], "extensions": {"resolverCalls": 0}}
 {"errors": [{"message": "'first' must be an integer in 1..50"}], "extensions": {"resolverCalls": 0}}
 {"errors": [{"message": "6 aliases exceeds 5"}], "extensions": {"resolverCalls": 0}}
+```
+
+A non-integer `first` is caught by the same range check, at validation time:
+
+```bash
+curl -s -w ' HTTP %{http_code}\n' localhost:19201/graphql -d '{"query":"{ users(first: \"x\") { name } }"}'
+```
+
+```
+{"errors": [{"message": "'first' must be an integer in 1..50"}], "extensions": {"resolverCalls": 0}} HTTP 400
 ```
 
 And a single 1,121-cost query is allowed. The static estimate matches the real work exactly:
@@ -373,7 +395,7 @@ PASS: exploit succeeds on vulnerable, fails on patched
 | Symptom | Cause | Fix |
 |---|---|---|
 | `{"errors": [{"message": "bad JSON"}]}` | Shell quoting broke the JSON (often double quotes inside double quotes). | Put the JSON in single quotes, or store it in a variable with single quotes as in step 7. |
-| `curl: (52) Empty reply from server` on the vulnerable server | A non-integer `first` (e.g. `first: "x"`) crashes the vulnerable resolver with an unhandled `ValueError`. | Use integer arguments. (The patched server rejects it with a clean 400.) |
+| `HTTP 400` with `must be an integer` | A non-integer argument such as `first: "x"` or `first: "5"` (a string, even if it looks like a number). | Use bare integers: `first: 5`. Both servers reject strings before running anything. |
 | `Cannot query field 'x' on type 'Y'` | Field doesn't exist on that type; e.g. `title` is on `Post`, not `User`. | Re-read the introspection output (step 2). |
 | `Field 'posts' of type 'Post' needs a selection set` | Object/list fields need `{ ... }` with at least one subfield. | Add a scalar subfield like `{ title }`. |
 | Your patched server rejects the `--legit` query | Cost limit too low, or you count `first` wrong, or depth off by one. | The legit query must cost 186 and have depth 5; print `analyze()`'s output for it. |

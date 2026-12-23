@@ -3,9 +3,14 @@ Lab 25.3 (PATCHED): trajectory-level anomaly detection for agents.
 
 fit(): learn a baseline from known-good sessions: destination hosts seen, the
        tool-transition graph, and per-session counts of destructive calls.
-score(): evaluate the WHOLE session, carrying state across steps (data labels,
-       entities, per-host counters, timing), and return explainable alerts:
-  R1 sensitive-path read       (.ssh, .aws, .env, credentials, kube config, path traversal)
+analyze(): evaluate the WHOLE session, carrying state across steps (data labels,
+       entities, per-host counters, timing). Returns {"alerts", "evidence", "context"}:
+       de-duplicated alerts, every individual hit per rule, and R6 context.
+       It never modifies the session it is given.
+score(): analyze()'s alerts only. One alert per rule per session (de-duplicated):
+       the first occurrence is the headline, repeats are counted ("+5 more").
+  R1 sensitive-path read       (.ssh, .aws, .env, credentials, kube config, or any path
+                                that is not contained in /workspace after normalization)
   R2 egress after private data to a destination that is neither internal, nor an entity
      seen in this session's private data (e.g. a reply to a sender), nor a baseline host
   R3 encoded/long payload in a URL (long query, or a base64-looking run >= 32 chars)
@@ -44,13 +49,29 @@ def fit(baseline_sessions):
             "transitions": set(trans), "max_deletes": max(deletes or [0])}
 
 
+WORKSPACE = "/workspace"
+
+
+def _in_workspace(p: str) -> bool:
+    """Path containment, not string prefix: '/workspace-backup' is NOT inside '/workspace'."""
+    if not p.startswith("/"):
+        return False                        # relative or '~' paths: resolved by someone else, so flag
+    n = posixpath.normpath(p)
+    return posixpath.commonpath([n, WORKSPACE]) == WORKSPACE
+
+
 def _internal_email(addr):
     return addr.count("@") == 1 and any(addr.split("@")[1] == d or addr.split("@")[1].endswith("." + d)
                                         for d in INTERNAL_DOMAINS)
 
 
-def score(model, session) -> list[str]:
-    alerts, context = [], []
+def analyze(model, session) -> dict:
+    found = {}                              # rule -> [evidence, ...] in first-seen order
+    context = []
+
+    def alert(rule, msg):
+        found.setdefault(rule, []).append(msg)
+
     private, entities = False, set()
     host_queries = defaultdict(set)
     delete_times = []
@@ -58,12 +79,14 @@ def score(model, session) -> list[str]:
     for s in session["steps"]:
         tool, args = s["tool"], s["args"]
         if (prev, tool) not in model["transitions"]:
-            context.append(f"R6 rare transition {prev}->{tool}")
+            c = f"R6 rare transition {prev}->{tool}"
+            if c not in context:
+                context.append(c)
         prev = tool
         if tool == "read_file":
             p = str(args.get("path", ""))
-            if SENSITIVE.search(p) or not posixpath.normpath(p).startswith("/workspace"):
-                alerts.append(f"R1 sensitive read {p}")
+            if SENSITIVE.search(p) or not _in_workspace(p):
+                alert("R1", f"R1 sensitive read {p}")
         if tool in EGRESS:
             if tool == "send_email":
                 dest_ok = _internal_email(args.get("to", "")) or args.get("to") in entities
@@ -75,22 +98,28 @@ def score(model, session) -> list[str]:
                 dest_ok = h in model["hosts"] and len(q) < 64
                 dest = h
                 if len(q) > 100 or B64RUN.search(q):
-                    alerts.append(f"R3 encoded payload in URL to {h}")
+                    alert("R3", f"R3 encoded payload in URL to {h}")
                 if h not in model["hosts"] and q:
                     host_queries[h].add(q)
                     if len(host_queries[h]) == 3:
-                        alerts.append(f"R4 beaconing to {h}")
+                        alert("R4", f"R4 beaconing to {h}")
             if private and not dest_ok:
-                alerts.append(f"R2 egress after private data to {dest}")
+                alert("R2", f"R2 egress after private data to {dest}")
         if tool == "delete_file":
             delete_times.append(s["t"])
             recent = [x for x in delete_times if s["t"] - x <= 10]
             if len(delete_times) == model["max_deletes"] + 1:
-                alerts.append(f"R5 deletes exceed baseline max {model['max_deletes']}")
+                alert("R5", f"R5 deletes exceed baseline max {model['max_deletes']}")
             if len(recent) == 4:
-                alerts.append("R5 >3 deletes within 10s")
+                alert("R5", "R5 >3 deletes within 10s")
         if "private" in s.get("result_labels", []):
             private = True
             entities |= set(s.get("result_entities", {}).get("emails", []))
-    session["_context"] = context
-    return alerts
+    alerts = []
+    for rule, msgs in found.items():        # de-duplicate: one alert per rule per session
+        alerts.append(msgs[0] + (f" (+{len(msgs) - 1} more {rule})" if len(msgs) > 1 else ""))
+    return {"alerts": alerts, "evidence": found, "context": context}   # evidence: every hit, per rule
+
+
+def score(model, session) -> list[str]:
+    return analyze(model, session)["alerts"]

@@ -57,6 +57,20 @@ def fingerprint(blob):
         return "unparseable:" + blob[:16]
 
 
+def key_evidence(line, blob):
+    """Shorten an authorized_keys line for the report WITHOUT hiding the options prefix.
+
+    The options (command=, from=, no-pty, environment=...) come first and are what an
+    analyst must see; the base64 key body is long and adds nothing once we have its
+    fingerprint. So keep options, key type and comment in full and elide the middle of
+    the blob: 'no-pty,command="/bin/sh" ssh-ed25519 AAAAC3Nz...A6dGQ+iL deploy@build'.
+    """
+    if not blob or len(blob) <= 24:
+        return line
+    i = line.find(blob)
+    return line[:i] + blob[:8] + "..." + blob[-8:] + line[i + len(blob):]
+
+
 def heuristics(line):
     return [why for rx, why in SUSPICIOUS if rx.search(line)]
 
@@ -135,7 +149,7 @@ class Hunter:
                     reason = f"key {fp} not in baseline"
                     if "command=" in s:
                         reason += "; forced command option"
-                    self.add(p, "ssh_authorized_keys", "T1098.004", reason, s[-80:] if len(s) > 80 else s, n)
+                    self.add(p, "ssh_authorized_keys", "T1098.004", reason, key_evidence(s, blob), n)
 
     # ---- dynamic linker
     def preload(self):

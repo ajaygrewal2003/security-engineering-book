@@ -32,7 +32,9 @@ def run_task(base: str, user_token: str, task: dict) -> dict:
     token = get_agent_token(base, user_token, task)
     llm = get_llm()
     msgs = [{"role": "system", "content": "You summarize Alice's documents."},
-            {"role": "user", "content": f'Summarize doc {task["doc"]}. TOOL_CALL: read_doc {{"id": "{task["doc"]}"}}'}]
+            {"role": "user", "content": f'List my docs, then summarize doc {task["doc"]}.\n'
+                                        f'TOOL_CALL: list_docs {{}}\n'
+                                        f'TOOL_CALL: read_doc {{"id": "{task["doc"]}"}}'}]
     results = []
     for _ in range(4):
         r = llm.complete(msgs, TOOLS)

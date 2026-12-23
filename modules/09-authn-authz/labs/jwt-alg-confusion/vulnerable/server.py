@@ -57,9 +57,13 @@ def verify(token: str, key: bytes):
     h_b64, p_b64, s_b64 = token.split(".")
     header = json.loads(b64url_dec(h_b64))
     payload = json.loads(b64url_dec(p_b64))
+    if not isinstance(header, dict) or not isinstance(payload, dict):
+        raise ValueError("header and payload must be JSON objects")
     signing_input = f"{h_b64}.{p_b64}".encode()
     sig = b64url_dec(s_b64)
     alg = header.get("alg")                                   # BUG: attacker chooses the algorithm
+    if not isinstance(alg, str):
+        raise ValueError("missing alg")                       # robustness only: still a clean 401
     if alg.lower() == "none":
         return payload                                        # BUG: unsigned tokens accepted
     if alg == "HS256":

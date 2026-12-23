@@ -3,7 +3,7 @@
 > **Spoiler warning.** This is the full answer. Try both hints in [LAB.md](LAB.md) first.
 > **Time to follow along:** 30–45 minutes.
 > **Where to run it:** any terminal with Python 3 and `curl` (Linux, macOS, or `make lab-shell`). All commands run from
-> `cd modules/10-server-side/labs/race-double-spend`. Standard library only (`sqlite3`, `threading`). The server keeps its database in a fresh temporary directory (`/tmp/race-lab-*` on Linux) each time it starts, so **restart the server to reset alice's balance to 100**.
+> `cd modules/10-server-side/labs/race-double-spend`. Standard library only (`sqlite3`, `threading`). The server keeps its database in a fresh temporary directory (`/tmp/race-lab-*` on Linux) each time it starts, and deletes it when it exits (Ctrl-C or `kill`), so **restart the server to reset alice's balance to 100**.
 
 ---
 
@@ -100,7 +100,7 @@ kill $PID
 ```
 [*] before: {'balance': 100, 'withdrawn': 0, 'count': 0}
 [*] 25 concurrent withdrawals of 100: 25 succeeded, statuses=[200]
-[*] after:  {'balance': 0, 'withdrawn': 2500, 'count': 25}
+[*] after:  {'balance': 0, 'withdrawn': 2500, 'count': 25}  (this run: paid 2500, ledger +2500)
 EXPLOIT SUCCEEDED: withdrew 2500 from a balance of 100
 exit code: 0
 ```
@@ -155,6 +155,7 @@ The retry gets the original answer (`replayed: true`) and no second payout. The 
 ```bash
 kill $PID; python3 patched/server.py 19105 & PID=$!; sleep 0.5
 python3 exploit/exploit.py 19105; echo "exit code: $?"
+python3 exploit/exploit.py 19105; echo "exit code: $?"      # again, same (now drained) server
 kill $PID; python3 patched/server.py 19105 & PID=$!; sleep 0.5
 python3 exploit/exploit.py 19105 --legit; echo "exit code: $?"
 kill $PID
@@ -163,14 +164,19 @@ kill $PID
 ```
 [*] before: {'balance': 100, 'withdrawn': 0, 'count': 0}
 [*] 25 concurrent withdrawals of 100: 1 succeeded, statuses=[200, 409]
-[*] after:  {'balance': 0, 'withdrawn': 100, 'count': 1}
-EXPLOIT FAILED: total withdrawn never exceeded the balance
+[*] after:  {'balance': 0, 'withdrawn': 100, 'count': 1}  (this run: paid 100, ledger +100)
+EXPLOIT FAILED: this run withdrew 100, no more than the starting balance of 100
+exit code: 1
+[*] before: {'balance': 0, 'withdrawn': 100, 'count': 1}
+[*] 25 concurrent withdrawals of 100: 0 succeeded, statuses=[409]
+[*] after:  {'balance': 0, 'withdrawn': 100, 'count': 1}  (this run: paid 0, ledger +0)
+EXPLOIT FAILED: this run withdrew 0, no more than the starting balance of 0
 exit code: 1
 legit: statuses=[200, 200] state={'balance': 70, 'withdrawn': 30, 'count': 1}
 exit code: 0
 ```
 
-The `--legit` check withdraws 30 twice with the same idempotency key and requires exactly one payout and a balance of 70.
+The second exploit run starts from a balance of 0, gets 25 × 409 and correctly reports failure: the exploit only counts what *this* run got out (see section 4). The `--legit` check withdraws 30 twice with the same idempotency key and requires exactly one payout and a balance of 70.
 
 ## 4. The exploit, explained line by line
 
@@ -197,10 +203,14 @@ Each thread builds its request first (so that work isn't on the clock), then blo
 ```python
 start = state(port)
 ...
-if end["withdrawn"] > start["balance"]:
-    print(f"EXPLOIT SUCCEEDED: withdrew {end['withdrawn']} from a balance of {start['balance']}")
+ok = results.count(200)
+paid = ok * 100                                    # what THIS run got out, from its own 200s
+ledger = end["withdrawn"] - start["withdrawn"]     # what the ledger says this run paid out
+...
+if paid > start["balance"]:
+    print(f"EXPLOIT SUCCEEDED: withdrew {paid} from a balance of {start['balance']}")
 ```
-Success is judged from the **ledger** (`withdrawn`), not the balance, for the reason in step 3. Note this compares the *cumulative* `withdrawn` with the starting balance, so it is only meaningful on a fresh server (which is what `test.sh` uses). Run it twice against the same server and the second run will print "SUCCEEDED" even against the patched code, because the earlier payouts are still in the ledger. Restart the server between runs.
+Success means **this run** got out more money than the wallet held when it started. `paid` comes from the run's own `200` responses, and the `ledger` delta (payouts recorded during the run) is printed next to it as a cross-check; on the vulnerable server the two agree, which is the step 3 point: the evidence is in the ledger, not the balance. Measuring only this run matters. Comparing the *cumulative* `withdrawn` with the starting balance would falsely report success on a second run against an already-drained patched server (old payouts still in the ledger, balance now 0); step 7 shows that second run correctly failing.
 
 ## 5. The fix, explained
 
@@ -270,31 +280,31 @@ PASS: exploit succeeds on vulnerable, fails on patched
 == exploit vs vulnerable ==
 [*] before: {'balance': 100, 'withdrawn': 0, 'count': 0}
 [*] 25 concurrent withdrawals of 100: 25 succeeded, statuses=[200]
-[*] after:  {'balance': 0, 'withdrawn': 2500, 'count': 25}
+[*] after:  {'balance': 0, 'withdrawn': 2500, 'count': 25}  (this run: paid 2500, ledger +2500)
 EXPLOIT SUCCEEDED: withdrew 2500 from a balance of 100
 == exploit vs patched ==
 [*] before: {'balance': 100, 'withdrawn': 0, 'count': 0}
 [*] 25 concurrent withdrawals of 100: 1 succeeded, statuses=[200, 409]
-[*] after:  {'balance': 0, 'withdrawn': 100, 'count': 1}
-EXPLOIT FAILED: total withdrawn never exceeded the balance
+[*] after:  {'balance': 0, 'withdrawn': 100, 'count': 1}  (this run: paid 100, ledger +100)
+EXPLOIT FAILED: this run withdrew 100, no more than the starting balance of 100
 == functional check vs patched ==
 legit: statuses=[200, 200] state={'balance': 70, 'withdrawn': 30, 'count': 1}
 PASS: exploit succeeds on vulnerable, fails on patched
 ```
 
-`test.sh` starts a fresh server (fresh database) for each of the three runs.
+`test.sh` starts a fresh server (fresh database) for each of the three runs, and each server deletes its `/tmp/race-lab-*` directory when `test.sh` stops it.
 
 ## 7. If you're stuck / common mistakes
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| The LAB.md `for ... & done; wait` line never returns | In the shell where you started the server with `&`, bare `wait` also waits for the server, which runs forever. | Press Ctrl-C (the server keeps running). Use the subshell form `( for ...; done; wait )`, or start the server in a separate terminal. |
-| Exploit says `SUCCEEDED` against the patched server | You reused a server that already has payouts from earlier runs; the exploit compares the cumulative ledger to the *current* balance. | Restart the server before each exploit run (each start creates a fresh database). |
+| A `for ... & done; wait` line typed without the `( ... )` subshell never returns | In the shell where you started the server with `&`, bare `wait` also waits for the server, which runs forever. | Press Ctrl-C (the server keeps running). Use the subshell form `( for ...; done; wait )`, or start the server in a separate terminal. |
+| Exploit against the patched server says `this run withdrew 0` | The server was already drained by an earlier run (balance 0), so every request gets 409. | Correct result; restart the server if you want to see the one legitimate payout again. |
 | Only 1–3 vulnerable withdrawals succeed | Requests aren't overlapping (sequential loop, missing `&`, very slow machine). | Use the barrier exploit; make sure each `curl` ends with `&`. |
 | Patched server returns `503 {"error": "try again"}` | SQLite lock wait exceeded `timeout=10` under heavy load. | Expected fail-closed behaviour; lower the concurrency or retry. Nothing was paid. |
 | Your `threading.Lock` patch passes `test.sh` | One process only. | It's not a real fix; run two server processes on one DB file to see it fail (stretch goal 1). |
 | `Address already in use` | Earlier server still on 19105. | `kill $PID` or find it with `ps aux \| grep server.py`. |
-| Many `/tmp/race-lab-*` directories pile up | Each server start creates a temp DB directory that isn't deleted. | Harmless; clean up with `rm -rf /tmp/race-lab-*` when no server is running. |
+| A `/tmp/race-lab-*` directory is left behind | The server was killed with `kill -9` (SIGKILL can't be caught), so its exit cleanup never ran. | Stop servers with Ctrl-C or plain `kill`; remove a stray directory with `rm -rf /tmp/race-lab-XXXX` once that server is gone. |
 
 ## 8. Check your understanding
 

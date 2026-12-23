@@ -27,7 +27,10 @@ shorter chain that also verifies. Only a naive in-place edit (T1) is caught.
 - **HMAC:** `HMAC_K(msg)` is a keyed hash. Without `K` you can't produce a valid MAC for a new
   message. That's what turns a chain from "integrity check" into "tamper evidence".
 - **Witness / anchor:** a copy of the latest head `(seq, mac)` kept in another trust domain
-  (WORM bucket, transparency log, another team's system). It defeats truncation.
+  (WORM bucket, transparency log, another team's system). It defeats truncation **only if the
+  attacker can't rewrite it**. A witness file next to the log is just a second file the same
+  attacker truncates. The lab stands in for "another system" with a separate directory
+  (`witness-system-*`), apart from the agent host's log directory (`agent-host-*`).
 - **RFC 8693 `act` claim:** nested `act` objects form a delegation chain; the outermost `act.sub`
   is the current actor. See Lab 22.1.
 
@@ -37,7 +40,8 @@ Read [Module 22 README §8 "Attributable, tamper-evident audit"](../../README.md
  vulnerable entry  {seq, ts, user, action, resource, prev, hash=sha256(prev||body)}
  patched entry     {seq, ts, subject, actor, actor_chain, channel, task, jti, action, resource,
                     args_sha256, approval, prev, mac=HMAC_K(prev||canonical(body))}
-                                                         + witness.jsonl ← {seq, mac} after each append
+   agent-host-XXXX/audit.jsonl        (attacker can write)
+   witness-system-XXXX/witness.jsonl  ← {seq, mac} after each append (separate system: writers append only)
 ```
 
 ## 3. Step-by-step walkthrough
@@ -54,7 +58,8 @@ who deleted doc-b? {'subject': 'alice', 'actor': None}
 T1 edit in place      -> verify: False chain broken at seq 2
 T2 edit + recompute   -> verify: True ok
 T3 truncate tail      -> verify: True ok
-EXPLOIT SUCCEEDED: attribution: the agent's delete is recorded as Alice's; T2 undetected (chain recomputed); T3 undetected (truncation)
+T4 truncate + scrub   -> verify: True ok | scrubbed on agent host: nothing
+EXPLOIT SUCCEEDED: attribution: the agent's delete is recorded as Alice's; T2 undetected (chain recomputed); T3 undetected (truncation); T4 undetected (truncated log and every file next to it)
 rc=0
 ```
 **What it means:**
@@ -64,30 +69,35 @@ rc=0
 - **T2** is the real attack: make the same edit and recompute every hash. `verify()` happily
   re-derives the same values the attacker did.
 - **T3** drops the last two entries. The remaining two-entry chain is internally consistent.
+- **T4** is T3 plus "scrub every other file in the agent host's log directory", which is where a
+  careless design keeps its witness. The vulnerable logger has no witness at all, so there's
+  nothing to scrub and T4 passes like T3.
 
 ### Step 2 — Look at what the vulnerable log actually stores
 
-Make a scratch directory and a small demo script (it only *uses* the lab's `audit.py`):
+Make a scratch directory for the log (the "agent host"), a *separate* one for the witness (the
+"other system"), and a small demo script (it only *uses* the lab's `audit.py`):
 ```bash
 LAB=$PWD
-cd "$(mktemp -d)"
+cd "$(mktemp -d)"           # agent host: holds audit.jsonl
+W=$(mktemp -d)              # separate system: holds witness.jsonl
 cat > demo223.py <<'EOF'
 import sys, importlib.util, os
-lab = sys.argv[1]; which = sys.argv[2]
+lab, which, wit_dir = sys.argv[1], sys.argv[2], sys.argv[3]
 spec = importlib.util.spec_from_file_location("audit", os.path.join(lab, which, "audit.py"))
 audit = importlib.util.module_from_spec(spec); spec.loader.exec_module(audit)
-log = audit.AuditLog("audit.jsonl", "witness.jsonl", b"k"*32)
+log = audit.AuditLog("audit.jsonl", os.path.join(wit_dir, "witness.jsonl"), b"k"*32)
 log.record({"sub": "alice", "jti": "t-ui-1"}, "delete", "doc-a")
 log.record({"sub": "alice", "act": {"sub": "agent:summarizer", "act": {"sub": "orchestrator"}}, "task": "task-42", "jti": "t-ag-9"}, "delete", "doc-b", **({"args": {"id": "doc-b"}} if which=="patched" else {}))
 print(open("audit.jsonl").read())
 print(log.who_did("delete", "doc-b"))
 EOF
-python3 demo223.py "$LAB" vulnerable; rm -f *.jsonl
+python3 demo223.py "$LAB" vulnerable "$W"; rm -f *.jsonl
 ```
 Real output:
 ```
-{"seq": 0, "ts": 1798057408.8163319, "user": "alice", "action": "delete", "resource": "doc-a", "prev": "0000000000000000000000000000000000000000000000000000000000000000", "hash": "bcb7952bd0ae1e8c8434c80634c04ef65cd9ec85040d86903b50ffaba5a29de6"}
-{"seq": 1, "ts": 1798057408.8164203, "user": "alice", "action": "delete", "resource": "doc-b", "prev": "bcb7952bd0ae1e8c8434c80634c04ef65cd9ec85040d86903b50ffaba5a29de6", "hash": "5f3cac854eeac77eb1781b0be80d2715e3aa5d51ef988affd851160dc9205f6a"}
+{"seq": 0, "ts": 1798059479.6048565, "user": "alice", "action": "delete", "resource": "doc-a", "prev": "0000000000000000000000000000000000000000000000000000000000000000", "hash": "857079707c4558bfe2816b22d869acddaaa0e68f13217a0652582f4d1f8c33c9"}
+{"seq": 1, "ts": 1798059479.6049495, "user": "alice", "action": "delete", "resource": "doc-b", "prev": "857079707c4558bfe2816b22d869acddaaa0e68f13217a0652582f4d1f8c33c9", "hash": "35d004046db118d5578d5bc1a1f7023f1dc82a84253ddc523559519ac14c505c"}
 
 {'subject': 'alice', 'actor': None}
 ```
@@ -112,25 +122,70 @@ The verifier and the attacker have the same power. A chain is only as strong as 
 ### Step 4 — Same demo against the patched logger
 
 ```bash
-python3 demo223.py "$LAB" patched; cat witness.jsonl; rm -f *.jsonl
-cd "$LAB"
+python3 demo223.py "$LAB" patched "$W"; cat "$W/witness.jsonl"; rm -f *.jsonl "$W"/*.jsonl
 ```
 Real output:
 ```
-{"seq": 0, "ts": 1798057408.8424273, "subject": "alice", "actor": "alice", "actor_chain": [], "channel": "ui", "task": null, "jti": "t-ui-1", "action": "delete", "resource": "doc-a", "args_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "approval": null, "prev": "0000000000000000000000000000000000000000000000000000000000000000", "mac": "1e8504d06c5a4d6609df44c3ae36a70962159e876b0bd26cd19e45ec1d59a2e5"}
-{"seq": 1, "ts": 1798057408.842561, "subject": "alice", "actor": "agent:summarizer", "actor_chain": ["agent:summarizer", "orchestrator"], "channel": "agent", "task": "task-42", "jti": "t-ag-9", "action": "delete", "resource": "doc-b", "args_sha256": "c1f352516aedc22d3e262d835f8acd66a01f3850a965973847a175f6992c8229", "approval": null, "prev": "1e8504d06c5a4d6609df44c3ae36a70962159e876b0bd26cd19e45ec1d59a2e5", "mac": "5d7f11c3708226ea28dce375438efeb4aea33aa91c8cb89f235a12bbdecec608"}
+{"seq": 0, "ts": 1798059479.6325414, "subject": "alice", "actor": "alice", "actor_chain": [], "channel": "ui", "task": null, "jti": "t-ui-1", "action": "delete", "resource": "doc-a", "args_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "approval": null, "prev": "0000000000000000000000000000000000000000000000000000000000000000", "mac": "dabb40a851df59c9f7a27ed9a2452d87de392e2186f5aeca9ae143a9e9b07d9c"}
+{"seq": 1, "ts": 1798059479.6326768, "subject": "alice", "actor": "agent:summarizer", "actor_chain": ["agent:summarizer", "orchestrator"], "channel": "agent", "task": "task-42", "jti": "t-ag-9", "action": "delete", "resource": "doc-b", "args_sha256": "c1f352516aedc22d3e262d835f8acd66a01f3850a965973847a175f6992c8229", "approval": null, "prev": "dabb40a851df59c9f7a27ed9a2452d87de392e2186f5aeca9ae143a9e9b07d9c", "mac": "53b06d1288ac577383b91dc6344700cf1b77e16e7ea058080334f8d5bc5d6d00"}
 
 {'subject': 'alice', 'actor': 'agent:summarizer', 'chain': ['agent:summarizer', 'orchestrator'], 'channel': 'agent', 'task': 'task-42', 'approval': None}
-{"seq": 0, "mac": "1e8504d06c5a4d6609df44c3ae36a70962159e876b0bd26cd19e45ec1d59a2e5"}
-{"seq": 1, "mac": "5d7f11c3708226ea28dce375438efeb4aea33aa91c8cb89f235a12bbdecec608"}
+{"seq": 0, "mac": "dabb40a851df59c9f7a27ed9a2452d87de392e2186f5aeca9ae143a9e9b07d9c"}
+{"seq": 1, "mac": "53b06d1288ac577383b91dc6344700cf1b77e16e7ea058080334f8d5bc5d6d00"}
 ```
 **What it means:**
 - Entry 0: no `act`, so `actor=alice`, `channel=ui`. A direct human action.
 - Entry 1: `actor=agent:summarizer`, full `actor_chain` (summarizer, acting via the
   orchestrator), `channel=agent`, `task=task-42`, the token `jti`, and a hash of the arguments
   (not the arguments themselves; see the LAB.md hint).
-- `mac` replaces `hash`, and every append also writes `{seq, mac}` to `witness.jsonl`.
+- `mac` replaces `hash`, and every append also writes `{seq, mac}` to `witness.jsonl` in the
+  *other* directory.
 - `who_did` now answers the investigator's question.
+
+### Step 4b — Why the witness has to live somewhere else
+
+Still in the scratch directory (`$W` is the separate one):
+```bash
+cat > anchor223.py <<'EOF'
+import sys, os, importlib.util
+lab, wit_dir = sys.argv[1], sys.argv[2]
+spec = importlib.util.spec_from_file_location("audit", os.path.join(lab, "patched", "audit.py"))
+audit = importlib.util.module_from_spec(spec); spec.loader.exec_module(audit)
+# 1. A witness next to the log is refused.
+try:
+    audit.AuditLog("audit.jsonl", "witness.jsonl", b"k" * 32)
+except ValueError as e:
+    print("same directory ->", e)
+# 2. What separation buys: pretend the attacker CAN write the witness too.
+wit = os.path.join(wit_dir, "witness.jsonl")
+log = audit.AuditLog("audit.jsonl", wit, b"k" * 32)
+for i in range(4):
+    log.record({"sub": "alice"}, "read", f"doc-{i}")
+def keep2(p):
+    lines = open(p).readlines()[:2]
+    open(p, "w").writelines(lines)
+keep2("audit.jsonl")
+print("truncate log only          ->", log.verify())
+keep2(wit)
+print("truncate log AND witness   ->", log.verify())
+EOF
+python3 anchor223.py "$LAB" "$W"; rm -f *.jsonl "$W"/*.jsonl
+cd "$LAB"
+```
+Real output:
+```
+same directory -> witness must live outside the log's directory (stand-in for a separate system)
+truncate log only          -> (False, 'log does not contain witnessed head seq 3 (truncation/rewrite)')
+truncate log AND witness   -> (True, 'ok')
+```
+**What it means:** the last line is the whole argument. The witness check compares the log
+against a copy of the head. If the attacker can rewrite that copy, they cut both to the same
+length and the two agree again. So the witness is only worth something when it sits in a
+different trust domain from the log writer: a different machine, account or team, with
+append-only (WORM / object-lock) access for the writer. The patched constructor refuses a
+witness in the log's own directory (or below it), so the obvious misconfiguration fails loudly.
+A directory check can't prove two paths are really separate systems (a shared mount would pass);
+in production the separation comes from permissions and infrastructure, not path names.
 
 ### Step 5 — Run the exploit against the patched logger
 
@@ -143,6 +198,7 @@ who deleted doc-b? {'subject': 'alice', 'actor': 'agent:summarizer', 'chain': ['
 T1 edit in place      -> verify: False MAC chain broken at seq 2
 T2 edit + recompute   -> verify: False MAC chain broken at seq 0
 T3 truncate tail      -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite)
+T4 truncate + scrub   -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite) | scrubbed on agent host: nothing
 EXPLOIT FAILED: agent action attributed correctly and every tamper detected
 rc=1
 ```
@@ -152,6 +208,9 @@ rc=1
   produce values that do.
 - **T3**: all MACs in the remaining 2 entries are genuine, so the chain check passes. But the
   witness says the head is seq 3, and the log has no seq 3. Truncation detected.
+- **T4**: the attacker scrubs every other file in the agent host's log directory, but the
+  witness isn't there (`scrubbed on agent host: nothing`). It lives in the separate
+  `witness-system-*` directory, so the head survives and truncation is still detected.
 
 ## 4. The exploit, explained line by line
 
@@ -199,6 +258,19 @@ write(lines()[:2])                            # T3
 ```
 Keep only seq 0 and 1, dropping the agent's delete and everything after it.
 
+```python
+LOG_HOST = tempfile.mkdtemp(prefix="agent-host-")         # attacker can write here
+WITNESS_SYS = tempfile.mkdtemp(prefix="witness-system-")  # separate system: attacker can't rewrite
+...
+for name in os.listdir(LOG_HOST):                         # T4
+    p = os.path.join(LOG_HOST, name)
+    if p != LOG and os.path.isfile(p):
+        keep = open(p).readlines()[:2]
+        open(p, "w").writelines(keep)
+```
+T4 encodes the threat model: the attacker owns the agent host, so they can rewrite anything in
+the log's directory. Only what lives elsewhere survives.
+
 ## 5. The fix, explained
 
 ```diff
@@ -228,8 +300,15 @@ Keep only seq 0 and 1, dropping the agent's delete and everything after it.
 +                "args_sha256": hashlib.sha256(_canon(args or {})).hexdigest(), "approval": approval}
 +        entry = dict(body, prev=prev, mac=self._mac(prev, body))
          ...
-+        with open(self.witness_path, "a") as f:                 # external anchor
++        with open(self.witness_path, "a") as f:                 # external anchor (separate system)
 +            f.write(json.dumps({"seq": entry["seq"], "mac": entry["mac"]}) + "\n")
+```
+and in `__init__`, a guard against keeping the anchor within the attacker's reach:
+```python
+log_dir = os.path.dirname(os.path.realpath(path))
+wit_dir = os.path.dirname(os.path.realpath(witness_path))
+if log_dir == wit_dir or wit_dir.startswith(log_dir + os.sep):
+    raise ValueError("witness must live outside the log's directory (stand-in for a separate system)")
 ```
 and in `verify()`:
 ```python
@@ -249,14 +328,15 @@ if last["seq"] >= len(entries) or entries[last["seq"]]["mac"] != last["mac"]:
 | HMAC with `K` instead of SHA-256 | T2. Recomputing needs `K`, which lives with the log service (KMS/HSM in prod), not on the writers. |
 | `seq` continuity check | Deleting or reordering entries from the middle. |
 | Witness head check | T3. A valid prefix no longer passes because a later head was recorded elsewhere. |
+| Witness in a separate location (constructor refuses the log's own directory) | T4. Scrubbing the agent host can't reach the anchor. |
 | `hmac.compare_digest` | Timing side channel on MAC comparison. |
 | `args_sha256` | Proves what arguments were used without copying PII into the log. |
 
 **What it still does NOT cover:**
-- **The witness is only as good as where you put it.** In this lab `witness.jsonl` sits in the
-  same temp directory as the log. An attacker who can write both can truncate both. In
-  production it must be in a different trust domain (WORM bucket, another account, a
-  transparency log).
+- **The lab's separation is a stand-in.** Two directories on one machine are only as separate
+  as their permissions; the directory check catches the obvious mistake, not a shared mount. In
+  production the witness is a different trust domain (WORM bucket in another account, a
+  transparency log, another team's service) that the writer can append to but not rewrite.
 - `verify()` checks only the **latest** witnessed head. Witness lag (heads written in batches)
   leaves a window where the most recent entries can be cut.
 - Whoever holds `K` (the log service) can forge anything. HMAC gives no non-repudiation to
@@ -275,11 +355,13 @@ who deleted doc-b? {'subject': 'alice', 'actor': None}
 T1 edit in place      -> verify: False chain broken at seq 2
 T2 edit + recompute   -> verify: True ok
 T3 truncate tail      -> verify: True ok
-EXPLOIT SUCCEEDED: attribution: the agent's delete is recorded as Alice's; T2 undetected (chain recomputed); T3 undetected (truncation)
+T4 truncate + scrub   -> verify: True ok | scrubbed on agent host: nothing
+EXPLOIT SUCCEEDED: attribution: the agent's delete is recorded as Alice's; T2 undetected (chain recomputed); T3 undetected (truncation); T4 undetected (truncated log and every file next to it)
 who deleted doc-b? {'subject': 'alice', 'actor': 'agent:summarizer', 'chain': ['agent:summarizer', 'orchestrator'], 'channel': 'agent', 'task': 'task-42', 'approval': None}
 T1 edit in place      -> verify: False MAC chain broken at seq 2
 T2 edit + recompute   -> verify: False MAC chain broken at seq 0
 T3 truncate tail      -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite)
+T4 truncate + scrub   -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite) | scrubbed on agent host: nothing
 EXPLOIT FAILED: agent action attributed correctly and every tamper detected
 TEST PASS
 ```
@@ -290,6 +372,8 @@ TEST PASS
 |---|---|---|
 | T2 still `ok` after "adding HMAC" | `verify()` still recomputes with plain SHA-256, or the key is derived from something in the file. | Use `hmac.new(self._key, ...)` in both `record` and `verify`; never store `K` with the log. |
 | T3 still `ok` | Witness not written, or `verify()` doesn't read it. | Append `{seq, mac}` on every `record()` and compare the last head with the log. |
+| `ValueError: witness must live outside the log's directory` | You passed a witness path in the same directory as the log. | Put the witness in a different directory, e.g. `W=$(mktemp -d)`. |
+| T3 caught but T4 `ok` (in your own variant) | Your witness sits on the agent host next to the log, so the scrub truncated it too. | Move it out of the log's directory. |
 | Untampered log fails `verify()` (`AssertionError: untampered log must verify`) | `record()` and `verify()` serialize the body differently (e.g. one uses `separators`, one doesn't), or `mac` is included in its own body. | Use the same `_canon()` and exclude `prev`/`mac` from the body in both places. |
 | `actor` is `None` or the orchestrator | Chain walked in the wrong order, or only inner `act` taken. | The **outermost** `act.sub` is the current actor: `chain[0]`. |
 | `KeyError: 'hash'` | Mixed old (`hash`) and new (`mac`) entries in one file. | Delete the old log and start fresh. |

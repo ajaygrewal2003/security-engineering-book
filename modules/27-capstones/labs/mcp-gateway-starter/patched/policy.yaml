@@ -1,7 +1,7 @@
 # Same policy as policy.json, in YAML (needs PyYAML: pip install pyyaml).
 # The gateway always loads YAML with yaml.safe_load.
 version: 3
-mode: enforce          # "monitor" = log would-be denials but forward anyway (shadow mode)
+mode: enforce          # "monitor" = log would-be call denials but forward anyway (shadow mode; list filtering + redaction still apply)
 default: deny          # tools not listed here are denied and hidden from tools/list
 allowed_methods: [initialize, notifications/initialized, ping, tools/list, tools/call]
 deny_any_arg_patterns:

@@ -161,7 +161,7 @@ entry points: ['sa:web/frontend']
 rc=1
 ```
 
-Still two paths. Note what the analyzer found first: not the secrets path that LAB.md mentions, but **`patch deployments`** — patching the frontend Deployment's pod template is just as good as creating a pod. Removing one verb rarely closes a path.
+Still two paths. Note what the analyzer found first: not the secrets path, but **`patch deployments`** — patching the frontend Deployment's pod template is just as good as creating a pod. Removing one verb rarely closes a path.
 
 Now remove `deployments` too, so only `secrets` remains:
 

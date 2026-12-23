@@ -24,7 +24,7 @@ python3 -m venv /tmp/v && /tmp/v/bin/pip install -r common/requirements.txt
 
 ## Steps
 
-1. **See ECB's tell.** Make a token for `"A"*32` and look at the ciphertext in 16-byte blocks: two identical plaintext blocks give two identical ciphertext blocks. That determinism is the whole weakness.
+1. **See ECB's tell.** Make a token for `"A"*43` and look at the ciphertext in 16-byte blocks: blocks 1 and 2 are identical. Why 43? `name=` takes 5 bytes, so 11 A's finish block 0 and the next 32 fill blocks 1 and 2 with `AAAAAAAAAAAAAAAA`. (`"A"*32` would give only one full block of A's, so no repeat.) Two identical plaintext blocks give two identical ciphertext blocks. That determinism is the whole weakness.
 2. **Build the admin block.** The profile is `name=<u>&id=1000&role=user`. `name=` is 5 bytes, so `username = "A"*11 + "admin" + "\x0b"*11` makes the second 16-byte block exactly `admin` + PKCS7 padding. Record that ciphertext block.
 3. **Align a victim token.** With `username = "B"*13`, the text up to and including `role=` is 32 bytes, so `user` + padding lands in its own final block.
 4. **Splice.** Replace the victim token's last block with the admin block. Decrypted, it reads `...&role=admin`.

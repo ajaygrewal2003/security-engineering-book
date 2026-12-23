@@ -396,6 +396,8 @@ def make_handler(router: Router, authenticate: Callable[[str], dict | None]):
                         body = json.loads(self.rfile.read(n) or b"{}")
                     except json.JSONDecodeError:
                         raise BadRequest()
+                    if not isinstance(body, dict):      # handlers expect an object: [1,2] -> 400
+                        raise BadRequest()
                 token = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
                 ctx = Request(authenticate(token), parse_qs(u.query), body)
                 resp = fn(ctx, **params)

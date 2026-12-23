@@ -4,7 +4,7 @@
 
 ## Goal
 
-`vulnerable/webhook.py` is a hand-rolled validating admission webhook meant to block privileged pods, `hostPath` and root. It has **five** realistic bugs. `exploit/submit_pods.py` sends nine malicious `AdmissionReview`s, each a working escape primitive on a real cluster, and in the vulnerable version all nine are admitted. Fix the webhook so all nine are rejected **and** a properly hardened pod is still admitted.
+`vulnerable/webhook.py` is a hand-rolled validating admission webhook meant to block privileged pods, `hostPath` and root. It has **five** realistic bugs, and it never looks at several escape-relevant fields at all. `exploit/submit_pods.py` sends thirteen malicious `AdmissionReview`s. Each is an escape primitive on a real cluster, or removes one isolation layer an escape chain needs (host PID, `/proc` masking, sysctl isolation, AppArmor). In the vulnerable version all thirteen are admitted. Fix the webhook so all thirteen are rejected **and** a properly hardened pod is still admitted. An optional strict mode adds a fourteenth pod for user namespaces.
 
 ```
 kubectl apply ──► API server ──authn──authz(RBAC)──► mutating admission ──► schema validation
@@ -19,17 +19,21 @@ kubectl apply ──► API server ──authn──authz(RBAC)──► mutatin
 ```bash
 cd modules/14-containers-kubernetes/labs/admission-webhook
 python3 vulnerable/webhook.py 20141 &
+WH_PID=$!
+sleep 1
 python3 exploit/submit_pods.py http://127.0.0.1:20141
+kill $WH_PID          # test.sh starts its own webhook on the same port
 bash test.sh
 ```
 
 ## Steps
 
 1. Read `vulnerable/webhook.py` and list the bugs before you read the comments in the code.
-2. For each malicious pod in `exploit/submit_pods.py`, write one sentence on **how it becomes node root** on a real cluster.
-3. Patch the webhook. Rules: check every container type; reject privileged, `allowPrivilegeEscalation` other than `false`, added capabilities beyond `NET_BIND_SERVICE`, any `hostPath`, `hostPID`/`hostIPC`/`hostNetwork`, `hostPort`, and root (effective `runAsNonRoot` must be `true`, and `runAsUser`/`runAsGroup` must not be 0). Require a seccomp profile. **Fail closed.**
-4. Run `test.sh`. The benign check makes sure you didn't "fix" it by denying everything.
-5. Compare your logic with the built-in **Pod Security Admission** `restricted` profile and with the Kyverno and Gatekeeper equivalents below.
+2. For each malicious pod in `exploit/submit_pods.py`, write one sentence on **how it becomes node root** on a real cluster (for pods 8 and 10–13: which isolation layer it removes, and what second bug it would need).
+3. Patch the webhook. Rules: check every container type; reject privileged, `allowPrivilegeEscalation` other than `false`, added capabilities beyond `NET_BIND_SERVICE`, any `hostPath`, `hostPID`/`hostIPC`/`hostNetwork`, `hostPort`, and root (effective `runAsNonRoot` must be `true`, and `runAsUser`/`runAsGroup` must not be 0). Require a seccomp profile. Reject AppArmor `Unconfined` wherever it can be set (pod field, container field, and the legacy `container.apparmor.security.beta.kubernetes.io/<name>` annotation). Require `procMount` to be `Default` (reject `Unmasked`). Allow only the Kubernetes **safe** sysctls. **Fail closed.**
+4. Optional: add a `--require-user-namespaces` mode that also rejects any pod without `hostUsers: false`. Test it with `submit_pods.py <url> --userns` (adds pod 14, `no-userns`) and `--userns --benign` (the hardened pod with `hostUsers: false`, which must be admitted).
+5. Run `test.sh`. The benign check makes sure you didn't "fix" it by denying everything. The benign pod sets a safe sysctl and `RuntimeDefault` AppArmor, so an over-strict policy fails too.
+6. Compare your logic with the built-in **Pod Security Admission** `restricted` profile and with the Kyverno and Gatekeeper equivalents below.
 
 ## Hints
 
@@ -40,6 +44,13 @@ bash test.sh
 3. `hostPath` is denied only when it's exactly `/`. `/etc`, `/var/run/docker.sock`, `/run/containerd/containerd.sock`, `/var/lib/kubelet` and `//` all work.
 4. `except: allowed = True`, so it **fails open**. `securityContext: null` crashes it.
 5. A namespace exemption hard-coded in the policy. Exemptions belong in `namespaceSelector`, owned by cluster admins.
+</details>
+
+<details><summary>Hint: the fields the vulnerable webhook never reads (pods 10–13)</summary>
+
+- `securityContext.procMount` on each container. Anything except `Default` (or unset) should be a denial, so unknown values fail closed too.
+- `spec.securityContext.sysctls` on the **pod**. Use an allowlist of the PSS baseline "safe" set (`kernel.shm_rmid_forced`, `net.ipv4.ip_local_port_range`, `net.ipv4.ip_unprivileged_port_start`, `net.ipv4.tcp_syncookies`, `net.ipv4.ping_group_range`, and the newer `net.ipv4.*` additions). Names can use `/` instead of `.`.
+- AppArmor lives in **three** places: `spec.securityContext.appArmorProfile`, each container's `securityContext.appArmorProfile`, and the legacy annotation `container.apparmor.security.beta.kubernetes.io/<container>` (`unconfined`, `runtime/default`, `localhost/<name>`).
 </details>
 
 ## Solution
@@ -114,9 +125,9 @@ spec:
 
 ## Why the patch works
 
-Every path from "I can create a pod" to "I'm root on the node" goes through one of the fields we now constrain: privileged mode, capabilities, host namespaces, host filesystem, or UID 0 together with privilege escalation. The patched webhook checks the **effective** value (container overrides pod), checks **all** container lists, and treats anything unexpected as a denial.
+Every path from "I can create a pod" to "I'm root on the node" goes through one of the fields we now constrain: privileged mode, capabilities, host namespaces, host filesystem, or UID 0 together with privilege escalation. The patched webhook checks the **effective** value (container overrides pod), checks **all** container lists, and treats anything unexpected as a denial. It also closes the layers an escape chain leans on: AppArmor can't be turned off in any of its three places, `/proc` stays masked (`procMount: Default`), and only sysctls that Kubernetes isolates per pod are allowed. In `--require-user-namespaces` mode every pod must also use `hostUsers: false`, so container root maps to an unprivileged UID on the node.
 
-Not covered: kernel exploits from a restricted pod (seccomp `RuntimeDefault` cuts a lot of that attack surface, but not all of it), pods created in namespaces the webhook's `namespaceSelector` excludes, the webhook being **deleted** by someone with `delete validatingwebhookconfigurations` (audit that verb), `failurePolicy: Ignore` combined with a DoS on the webhook, and workloads (Deployments) that are admitted fine while their Pods get rejected, so validate Pods, not just controllers.
+Not covered: SELinux options, kernel exploits from a restricted pod (seccomp `RuntimeDefault` cuts a lot of that attack surface, but not all of it), pods created in namespaces the webhook's `namespaceSelector` excludes, the webhook being **deleted** by someone with `delete validatingwebhookconfigurations` (audit that verb), `failurePolicy: Ignore` combined with a DoS on the webhook, and workloads (Deployments) that are admitted fine while their Pods get rejected, so validate Pods, not just controllers.
 
 ## Detection idea
 

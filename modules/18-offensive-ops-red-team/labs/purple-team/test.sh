@@ -15,8 +15,19 @@ if $PY exploit/evade.py vulnerable; then echo "[ok] attack evades the naive rule
 echo "== patched (robust rule) =="
 if $PY exploit/evade.py patched; then echo "[FAIL] attack still evades the robust rule"; ok=0; else echo "[ok] robust rule catches the attack chain"; fi
 
-echo "== false-positive check on benign corpus =="
+echo "== false-positive check: robust rule on benign corpus =="
 n=$($PY engine.py --rules patched/rules --logs data/benign_access.jsonl | wc -l)
-if [ "$n" -eq 0 ]; then echo "[ok] 0 alerts on benign corpus"; else echo "[FAIL] $n false positives:"; $PY engine.py --rules patched/rules --logs data/benign_access.jsonl; ok=0; fi
+if [ "$n" -eq 0 ]; then echo "[ok] robust rule: 0 alerts on benign corpus"; else echo "[FAIL] $n false positives:"; $PY engine.py --rules patched/rules --logs data/benign_access.jsonl; ok=0; fi
+
+echo "== the naive rule's lesson: it BOTH misses the real chain AND false-positives on benign =="
+# The naive rule has no status requirement, so a scanner probing /config.bak (404) then
+# /admin/flag (401) from one IP trips it -- a benign 404 scan flagged as a breach.
+nn=$($PY engine.py --rules vulnerable/rules --logs data/benign_access.jsonl | wc -l)
+if [ "$nn" -ge 1 ]; then
+  echo "[ok] naive rule false-positives on the benign scanner ($nn alert(s)) -- that's the point of the lab:"
+  $PY engine.py --rules vulnerable/rules --logs data/benign_access.jsonl | $PY -c 'import sys,json; [print("      FP:", json.loads(l)["key"], "->", " , ".join(e["path"]+" ("+str(e["status"])+")" for e in json.loads(l)["events"])) for l in sys.stdin]'
+else
+  echo "[FAIL] expected the naive rule to false-positive on the benign scanner"; ok=0
+fi
 
 [ $ok -eq 1 ] && { echo "PASS"; exit 0; } || { echo "TEST FAILED"; exit 1; }

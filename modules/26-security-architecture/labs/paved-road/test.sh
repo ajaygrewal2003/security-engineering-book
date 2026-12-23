@@ -4,6 +4,7 @@
 #   2. every exploit MUST fail against patched/
 #   3. the paved-road guard MUST flag vulnerable/ and pass patched/
 #   4. the router MUST refuse a route without an authz decision
+#   5. the patched server MUST answer a non-object JSON body with 400 (not drop the connection)
 set -u
 cd "$(dirname "$0")"
 VPORT=23001
@@ -42,6 +43,26 @@ for check in sqli xss idor; do
     echo "PASS: $check blocked by patched"
   fi
 done
+
+if python3 - "$PPORT" <<'EOF'
+import sys, urllib.error, urllib.request
+codes = []
+for body in (b"[1,2]", b'"alice"', b"42"):
+    req = urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/login", data=body, method="POST")
+    try:
+        urllib.request.urlopen(req, timeout=5); codes.append(200)
+    except urllib.error.HTTPError as e:
+        codes.append(e.code)
+    except OSError:
+        codes.append(-1)                      # connection dropped
+print("non-object JSON bodies ->", codes)
+sys.exit(0 if codes == [400, 400, 400] else 1)
+EOF
+then
+  echo "PASS: patched rejects non-object JSON bodies with 400"
+else
+  echo "FAIL: patched should answer non-object JSON bodies with 400"; ok=0
+fi
 
 if python3 guard/no_raw_sql.py vulnerable/ >/dev/null; then
   echo "FAIL: guard should flag vulnerable/"; ok=0

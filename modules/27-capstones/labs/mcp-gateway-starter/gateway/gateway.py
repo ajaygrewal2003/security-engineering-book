@@ -18,9 +18,10 @@ It speaks JSON-RPC 2.0 over HTTP POST /mcp and, for each message:
                       audit.jsonl
 
 Without --policy the gateway is a logging pass-through (the "vulnerable"
-configuration). With --policy it enforces (or, with "mode": "monitor", logs
-what it *would* have blocked: the shadow mode you use to roll out a policy
-without breaking production).
+configuration). With --policy it enforces. With "mode": "monitor" it logs the
+tools/call requests it *would* have blocked and forwards them anyway: the shadow
+mode you use to roll out a policy. Monitor mode is not log-only: tools/list
+filtering (step 4) and result redaction (step 5) still apply.
 
 Usage:
   python3 gateway.py --port 23102 --upstream http://127.0.0.1:23101/mcp \

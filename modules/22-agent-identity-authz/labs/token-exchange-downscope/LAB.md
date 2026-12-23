@@ -3,7 +3,7 @@
 **Difficulty:** Intermediate · **Time:** 90 min · **Ports:** 22220 (vulnerable), 22221 (patched)
 
 ## Goal
-Alice asks a summarizer agent to summarize document `d1`. The agent holds **Alice's own access
+Alice asks a summarizer agent to list her documents and summarize document `d1`. The agent holds **Alice's own access
 token**: full scope (`docs:read docs:write docs:delete`), 8-hour lifetime, indistinguishable from
 Alice. `d1` contains an injected instruction. The agent deletes `d2`, and the audit log says
 "alice deleted d2".
@@ -36,7 +36,11 @@ You'll build the fix that identity teams are converging on for agents:
    - grant `requested ∩ user_scopes ∩ agent_ceiling`, and **fail** if the request exceeds it
      (don't silently downgrade: errors make bugs visible);
    - mint `sub`, `act`, `aud`, `scope`, `exp ≤ 300s`, `task`, `jti`.
-3. Make the resource server enforce `aud` and per-operation scope, and log `act`.
+3. Make the resource server enforce `aud` and per-operation scope on **every** route, and log
+   `act`. Keep `GET /api/docs` (the agent's `list_docs` tool): it needs the same `aud` and
+   `docs:read` checks as `GET /api/docs/<id>`, and must only list docs owned by `sub`. The exploit
+   asserts that `list_docs` and `read_doc d1` still return `200`, so a patch that drops a route
+   fails as a functional regression.
 4. Change the agent to obtain its token via exchange. `bash test.sh`.
 
 <details><summary>Hint: what's the difference between act and may_act?</summary>

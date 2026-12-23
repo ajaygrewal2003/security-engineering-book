@@ -156,35 +156,16 @@ time python3 exploit/attack.py vulnerable; echo rc=$?
 ```
 
 ```
-[vulnerable] recovered: b'the launch code is 0000-1234-ACED; tell no one'
+[vulnerable] recovered in 5255 oracle queries: b'the launch code is 0000-1234-ACED; tell no one'
 EXPLOIT SUCCEEDED: decrypted the secret via the padding oracle
 
-real	0m0.099s
-...
+real	0m0.056s
+user	0m0.052s
+sys	0m0.004s
 rc=0
 ```
 
-All three blocks (48 bytes) decrypted in about 0.1 seconds. How many oracle questions did that take?
-
-```bash
-# dir: modules/05-applied-cryptography/labs/cbc-padding-oracle
-python3 - <<'EOF'
-import importlib.util, sys
-s = importlib.util.spec_from_file_location("a", "exploit/attack.py")
-a = importlib.util.module_from_spec(s); s.loader.exec_module(a)
-v = a.load("vulnerable"); n = [0]
-def counting(b): n[0] += 1; return v.padding_ok(b)
-blob = v.get_message(); bl = [blob[i:i+16] for i in range(0, len(blob), 16)]
-for i in range(1, len(bl)): a.recover_block(counting, bl[i-1], bl[i])
-print("oracle queries for", len(bl)-1, "blocks:", n[0])
-EOF
-```
-
-```
-oracle queries for 3 blocks: 5949
-```
-
-About 6,000 queries for 48 bytes, roughly 124 per byte (the average of a 0..255 search is ~128). Over a network at 10 ms per request that's a minute. That's why padding oracles in web frameworks (ASP.NET 2010, JSF) were so devastating.
+All three blocks (48 bytes) decrypted in well under a tenth of a second. The exploit counts every call to the oracle: here 5,255 queries for 48 bytes. The exact number varies per run with the random key and IV (runs while writing this gave 5,255 to 6,261), averaging roughly 128 per byte, which is the average of a 0..255 search. Over a network at 10 ms per request that's a minute. That's why padding oracles in web frameworks (ASP.NET 2010, JSF) were so devastating.
 
 ### Step 6 — Try the patched (AEAD) version
 
@@ -194,12 +175,14 @@ python3 exploit/attack.py patched; echo rc=$?
 ```
 
 ```
-[patched] tampered ciphertexts accepted: 0/32
-EXPLOIT FAILED: AEAD rejects every forgery; no padding oracle
+[patched] attack aborted on block 1 after 256 oracle queries: no valid padding byte found (not an oracle?)
+EXPLOIT FAILED: every forged ciphertext was rejected; no padding oracle
 rc=1
 ```
 
-The exploit's `patched` branch only runs a quick "does any tampered blob get accepted?" probe and then reports failure. To convince yourself the *real* attack fails too, point `recover_block` at the patched oracle:
+The exploit runs exactly the same attack as before; nothing in it special-cases the patched target. The patched blob is 74 bytes = 12-byte nonce + 46-byte ciphertext (no padding, GCM is a stream mode) + 16-byte tag. The exploit still slices it into 16-byte "blocks" as if it were CBC and starts on byte 15 of block 1. All 256 guesses return `False`, because every forged blob fails the tag check, so `recover_block` raises `RuntimeError` and the exploit reports failure. The oracle is gone.
+
+You can reproduce that one call by hand:
 
 ```bash
 # dir: modules/05-applied-cryptography/labs/cbc-padding-oracle
@@ -210,7 +193,7 @@ a = importlib.util.module_from_spec(s); s.loader.exec_module(a)
 p = a.load("patched"); pb = p.get_message()
 print("patched blob len", len(pb))
 try:
-    a.recover_block(p.padding_ok, pb[:16], pb[16:32])
+    a.recover_block(p.padding_ok, pb[16:32])
 except RuntimeError as e:
     print("RuntimeError:", e)
 EOF
@@ -220,8 +203,6 @@ EOF
 patched blob len 74
 RuntimeError: no valid padding byte found (not an oracle?)
 ```
-
-74 bytes = 12-byte nonce + 46-byte ciphertext (no padding, GCM is a stream mode) + 16-byte tag. All 256 guesses for the last byte return `False`, because every forged blob fails the tag check. The oracle is gone.
 
 ## 4. The exploit, explained line by line
 
@@ -235,12 +216,12 @@ def load(which):
 Loads `vulnerable/oracle.py` or `patched/oracle.py` by path. Both expose the same two functions, so one exploit tests both.
 
 ```python
-def recover_block(oracle, prev, cur):
+def recover_block(oracle, cur):
     inter = bytearray(BS)
     for pad in range(1, BS + 1):
         pos = BS - pad
 ```
-For one ciphertext block `cur`, find `I = D_k(cur)`. `pad` is the padding value we are trying to force (1, 2, ..., 16); `pos` is the byte we are solving (15, 14, ..., 0). Note: `prev` is not used inside; the real previous block is only needed afterwards to turn `I` into plaintext.
+For one ciphertext block `cur`, find `I = D_k(cur)`. `pad` is the padding value we are trying to force (1, 2, ..., 16); `pos` is the byte we are solving (15, 14, ..., 0). The real previous block isn't needed here at all; `main` uses it afterwards to turn `I` into plaintext.
 
 ```python
             forged = bytearray(BS)
@@ -270,19 +251,26 @@ The false-positive guard from Step 4: only for the first byte, change the neighb
 `P'[pos] = I[pos] XOR guess = pad`, so `I[pos] = guess XOR pad`.
 
 ```python
-    for i in range(1, len(blocks)):
-        inter = recover_block(svc.padding_ok, blocks[i - 1], blocks[i])
-        recovered += bytes(a ^ b for a, b in zip(inter, blocks[i - 1]))
+    blocks = [blob[i:i + BS] for i in range(0, len(blob) // BS * BS, BS)]
+    queries = [0]
+
+    def oracle(b):
+        queries[0] += 1
+        return svc.padding_ok(b)
 ```
-In `main`: for each block, recover the intermediate and XOR with the **real** previous block (or the IV for the first block) to get the plaintext. Then strip PKCS7 using the last byte.
+In `main`: split the blob into `IV, C_0, C_1, ...` (a trailing partial block, which only the 74-byte GCM blob has, is ignored), and wrap the target's `padding_ok` so every question is counted.
 
 ```python
-    if which == "patched":
-        ...
-        print("EXPLOIT FAILED: AEAD rejects every forgery; no padding oracle")
+    try:
+        for i in range(1, len(blocks)):
+            inter = recover_block(oracle, blocks[i])
+            recovered += bytes(a ^ b for a, b in zip(inter, blocks[i - 1]))
+    except RuntimeError as e:
+        print(f"[{which}] attack aborted on block {i} after {queries[0]} oracle queries: {e}")
+        print("EXPLOIT FAILED: every forged ciphertext was rejected; no padding oracle")
         return 1
 ```
-For the patched target the script flips the last byte 32 ways, counts accepted forgeries (0), and declares failure without running `recover_block`. Step 6 showed the full attack fails as well.
+For each block, recover the intermediate and XOR with the **real** previous block (or the IV for the first block) to get the plaintext, then strip PKCS7 using the last byte. The same code runs against both targets: against `patched/` the very first `recover_block` call finds no valid-padding byte and raises, and that natural failure is what prints `EXPLOIT FAILED`.
 
 ## 5. The fix, explained
 
@@ -343,11 +331,11 @@ bash test.sh; echo rc=$?
 
 ```
 == vulnerable ==
-[vulnerable] recovered: b'the launch code is 0000-1234-ACED; tell no one'
+[vulnerable] recovered in 6193 oracle queries: b'the launch code is 0000-1234-ACED; tell no one'
 EXPLOIT SUCCEEDED: decrypted the secret via the padding oracle
 == patched ==
-  [patched] tampered ciphertexts accepted: 0/32
-  EXPLOIT FAILED: AEAD rejects every forgery; no padding oracle
+  [patched] attack aborted on block 1 after 256 oracle queries: no valid padding byte found (not an oracle?)
+  EXPLOIT FAILED: every forged ciphertext was rejected; no padding oracle
 PASS
 rc=0
 ```
@@ -385,7 +373,7 @@ Different HTTP status codes (500 vs 200/403), different error messages ("bad pad
 
 <details><summary>4. Roughly how many oracle queries does it take to decrypt an N-byte message, and why not 256^N?</summary>
 
-About 128 per byte on average (256 worst case), so ~128·N. The attack is byte-at-a-time: each byte is confirmed independently by the padding bit, turning an exponential search into a linear one. Step 5 measured 5,949 queries for 48 bytes.
+About 128 per byte on average (256 worst case), so ~128·N. The attack is byte-at-a-time: each byte is confirmed independently by the padding bit, turning an exponential search into a linear one. Step 5 measured 5,255 to 6,261 queries for 48 bytes.
 </details>
 
 <details><summary>5. Why does the patched oracle answer `False` for every single guess, even the "right" one?</summary>

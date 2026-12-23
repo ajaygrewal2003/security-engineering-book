@@ -32,7 +32,7 @@ bash test.sh
 
 1. Read `vulnerable/cluster.yaml` and write down, by hand, every permission `system:serviceaccount:web:frontend` has. That's what `kubectl auth can-i --list --as=system:serviceaccount:web:frontend -n web` would print.
 2. For each permission, ask: "does this let me run code as someone else, or change who I am?" The analyzer's docstring lists the edges. Which of them apply here?
-3. Run the analyzer. Then comment out the `pods` rule in the Role. Is there still a path? (Yes: via `secrets` → the legacy token. Run with `--json` to see it.)
+3. Run the analyzer. Then comment out the `pods` rule in the Role. Is there still a path? (Yes, two. The analyzer now uses **`patch deployments`**: patching the frontend Deployment's pod template gives a privileged pod (→ NODE) or a pod running as `deploy-bot` (→ CLUSTER-ADMIN). Comment out the `deployments` rule too and it falls back to `get secrets` → the legacy `deploy-bot-token` Secret → `deploy-bot`. Run with `--json` to see each path.)
 4. Write the patch yourself before reading `patched/cluster.yaml`. Constraints: frontend still needs to read the `frontend-config` ConfigMap, and the deploy bot still needs to roll out Deployments in `web`.
 5. Extend the analyzer with one more edge from the hints, add a vulnerable YAML that uses it, and check that the analyzer finds it.
 

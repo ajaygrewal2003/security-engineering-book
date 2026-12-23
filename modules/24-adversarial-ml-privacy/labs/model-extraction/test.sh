@@ -16,4 +16,5 @@ for p in 22240 22241; do for i in $(seq 1 50); do
 expect SUCCEEDED python3 exploit/exploit.py vulnerable/server.py http://127.0.0.1:22240 || { echo "TEST FAIL: exploit did not work on vulnerable"; exit 1; }
 expect FAILED python3 exploit/exploit.py patched/server.py http://127.0.0.1:22241 || { echo "TEST FAIL: exploit still works on patched (or crashed)"; exit 1; }
 python3 -c "import json,urllib.request; a=json.load(urllib.request.urlopen('http://127.0.0.1:22241/alerts')); print('server alerts:', a)"
+python3 exploit/check_quota_window.py || { echo "TEST FAIL: patched quota window"; exit 1; }
 echo "TEST PASS"

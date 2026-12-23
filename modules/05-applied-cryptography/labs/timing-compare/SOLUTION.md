@@ -208,7 +208,7 @@ Final confirmation. Against the patched version every `compared` is 20, the firs
 | `compared` → constant `len(_SECRET)` | The lab's timing proxy now carries zero information, mirroring the constant real-world time. |
 
 **What it still does NOT cover:**
-- **Length leaks.** `compare_digest` may return early if lengths differ. Compare fixed-length values (tags, hashes). The patched docstring/comment mentions "compare HMACs of both sides under a random per-process key", but the code compares the raw values directly; that's fine here because the secret is fixed-length, but the HMAC-both-sides trick is what you'd use for variable-length inputs.
+- **Length leaks.** `compare_digest` may return early if lengths differ. Compare fixed-length values (tags, hashes). The patched code compares the raw values directly, which is fine here because the secret's length is fixed (20 bytes) and not itself secret. For variable-length inputs, HMAC both sides under a random key and compare the fixed-length digests.
 - **Other side channels.** Non-constant-time crypto (unblinded RSA/ECDSA), cache-timing on table-based AES, branches on secret data elsewhere in the handler (e.g. logging only on near-misses).
 - **Online guessing.** Without rate limiting, a 20-byte token is still safe (2^160), but short secrets (PINs, 6-digit codes) can be brute-forced without any side channel.
 - **Storing the secret in plaintext.** For long-lived tokens store a hash and compare hashes, so a DB leak doesn't expose the token.

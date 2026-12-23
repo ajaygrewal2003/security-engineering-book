@@ -63,7 +63,7 @@ Content heuristics alone are noisy because users edit <code>.bashrc</code>. Comb
 
 The key design points in `patched/hunter.py`:
 - `new_or_changed()` checks each file against the baseline's SHA-256.
-- `ssh_keys()` compares **fingerprints** of key blobs (not comment strings, which are attacker-chosen) with the baseline.
+- `ssh_keys()` compares **fingerprints** of key blobs (not comment strings, which are attacker-chosen) with the baseline. Its evidence keeps the line's options prefix (`command=`, `from=`, `no-pty`) in full and elides only the middle of the base64 key body.
 - `preload()` treats any content in `/etc/ld.so.preload` as a finding, because it's almost never legitimate on a server.
 - Enablement symlinks (`*.wants/`) are folded into the unit they point at.
 </details>

@@ -15,10 +15,13 @@ Alice's wallet holds 100. `POST /withdraw amount=100` reads the balance, runs a 
 ```bash
 cd modules/10-server-side/labs/race-double-spend
 python3 vulnerable/server.py 19105 &
+SERVER=$!
 curl -s localhost:19105/state
-for i in $(seq 10); do curl -s -X POST localhost:19105/withdraw -d amount=100 & done; wait
+( for i in $(seq 10); do curl -s -X POST localhost:19105/withdraw -d amount=100 & done; wait )
 curl -s localhost:19105/state
+kill $SERVER        # restart the server to reset the balance to 100
 ```
+The `( ... ; wait )` subshell matters: a bare `wait` in this shell would also wait for the background server, which never exits, so the line would hang.
 
 ## Steps
 1. Read `withdraw()` and mark the *check* and the *act*. What can happen between them?

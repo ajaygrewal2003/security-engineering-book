@@ -17,7 +17,7 @@ curl -s localhost:19094/signup -d '{"username":"eve","password":"pw","email":"e@
 ## Steps
 1. Sign up normally and look at the `/me` response. It reveals the server-side field names, as real APIs often do (BOPLA: excessive data exposure helps you find mass-assignable fields).
 2. Repeat with `is_admin: true` at signup, and separately via `PATCH /me`.
-3. Patch with explicit schemas. Decide: drop unknown fields silently, or reject with 400? (This lab rejects. Discuss the tradeoff.)
+3. Patch with explicit schemas. Decide: drop unknown fields silently, or reject with 400? (This lab rejects. Discuss the tradeoff.) Also reject an empty or whitespace-only `username` with 400: `""` is a valid `str`, so a type check alone lets it through.
 4. Run `bash test.sh`.
 
 <details><summary>Hint</summary>

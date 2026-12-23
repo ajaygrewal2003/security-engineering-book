@@ -14,6 +14,10 @@ Tamper evidence:
     WITNESS (in prod: a WORM bucket with object lock, a transparency log such as
     Sigstore Rekor / Trillian, or another team's system). Truncating the tail is
     detected because the witnessed head is missing.
+  * The witness must live OUTSIDE the log's trust domain. If an attacker who can
+    write the log can also write the witness, they truncate both and verify()
+    passes. The lab stands in for "a separate system" with a separate directory,
+    and the constructor refuses a witness in the same directory as the log.
 Non-repudiation caveat: HMAC proves integrity to whoever holds K. It doesn't prove
 to third parties who wrote an entry. For that, sign entries (Ed25519) and/or
 publish heads to a public transparency log.
@@ -23,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import time
 
 GENESIS = "0" * 64
@@ -42,6 +47,11 @@ def actor_chain(claims: dict) -> list[str]:
 
 class AuditLog:
     def __init__(self, path: str, witness_path: str, key: bytes):
+        log_dir = os.path.dirname(os.path.realpath(path))
+        wit_dir = os.path.dirname(os.path.realpath(witness_path))
+        if log_dir == wit_dir or wit_dir.startswith(log_dir + os.sep):
+            # Same place = same trust domain: whoever can rewrite the log can rewrite the anchor.
+            raise ValueError("witness must live outside the log's directory (stand-in for a separate system)")
         self.path, self.witness_path, self._key = path, witness_path, key
         open(path, "a").close()
         open(witness_path, "a").close()
@@ -66,7 +76,7 @@ class AuditLog:
         entry = dict(body, prev=prev, mac=self._mac(prev, body))
         with open(self.path, "a") as f:
             f.write(json.dumps(entry) + "\n")
-        with open(self.witness_path, "a") as f:                 # external anchor
+        with open(self.witness_path, "a") as f:                 # external anchor (separate system)
             f.write(json.dumps({"seq": entry["seq"], "mac": entry["mac"]}) + "\n")
         return entry
 

@@ -165,9 +165,9 @@ var/spool/cron/crontabs/www-data:1  [cron/T1053.003]  not in baseline; downloads
 etc/systemd/system/dbus-helper.service:5  [systemd/T1543.002]  not in baseline; executes from a world-writable dir; absolute path to a hidden file/dir
     evidence: ExecStart=/dev/shm/.dbus-helper --quiet
 home/deploy/.ssh/authorized_keys:2  [ssh_authorized_keys/T1098.004]  key SHA256:0IpqAJTK1BktiA+HIDqYUvDeRNDmhm7ZV5yXZIvclZM not in baseline; forced command option
-    evidence: AAAC3NzaC1lZDI1NTE5AAAAIMPoltfZTFIqmEMBcH/TJJlygqx57B/kulwlA6dGQ+iL deploy@build
+    evidence: no-pty,command="/bin/sh" ssh-ed25519 AAAAC3Nz...A6dGQ+iL deploy@build
 root/.ssh/authorized_keys:2  [ssh_authorized_keys/T1098.004]  key SHA256:zKGqrz2g3BV6baw8qirsTPhI/mqsOBwmzTuFc8Q2BAI not in baseline
-    evidence: AAAAC3NzaC1lZDI1NTE5AAAAIPNcUk6h5HMWSV8cvmLQBUImYc5bhf+wnZdkBe2SZmeA backup@ops
+    evidence: ssh-ed25519 AAAAC3Nz...Be2SZmeA backup@ops
 etc/ld.so.preload:1  [ld_preload/T1574.006]  /etc/ld.so.preload injects a library into EVERY dynamically linked process
     evidence: /usr/local/lib/libsysaudit.so
 etc/profile.d/zz-sysmon.sh:1  [shell_rc/T1546.004]  not in baseline; downloads and pipes to a shell; network fetch from a raw IP
@@ -176,7 +176,7 @@ home/deploy/.bashrc:9  [shell_rc/T1546.004]  modified since baseline; executes f
     evidence: alias sudo='/var/tmp/.s/sudo-wrapper'
 ```
 
-(The condensed view was printed with a small `python3 -c` loop over the JSON; the raw output has the same fields.) Eight findings, eight implants. Each reason combines baseline drift with the heuristics that fired, which is what an analyst needs to prioritise. Long `authorized_keys` lines are trimmed to their last 80 characters, which is why the `deploy@build` evidence starts mid-blob and doesn't show the `command="/bin/sh"` prefix; the reason field (`forced command option`) tells you it's there.
+(The condensed view was printed with a small `python3 -c` loop over the JSON; the raw output has the same fields.) Eight findings, eight implants. Each reason combines baseline drift with the heuristics that fired, which is what an analyst needs to prioritise. For `authorized_keys` lines, `key_evidence()` shortens only the base64 key body (first 8 and last 8 characters, `...` in between) and keeps everything else verbatim: the **options prefix** (`no-pty,command="/bin/sh"`), the key type and the comment. The options are the part an analyst must see, because a forced `command=`, an `environment=` or a missing `from=` changes what the key can do; the blob itself adds nothing once the fingerprint is in the reason field. Trimming from the *start* of the line would cut off exactly the part that matters.
 
 ```bash
 python3 exploit/evade.py patched --strict
@@ -288,7 +288,7 @@ With `--strict`, any finding that isn't an implant fails the hunter (exit 2). `t
 |---|---|
 | `cron()` globs `etc/cron.d/*`, `cron.{hourly,daily,weekly,monthly}/*`, `anacrontab`, `var/spool/cron/**` | implant 2; RHEL spool layout |
 | `systemd()` checks `ExecStart*` (and `Environment=LD_PRELOAD`) in system, `/lib`, `/usr/lib` and per-user unit dirs; skips `.wants/` | implant 3, user-level units |
-| `ssh_keys()` compares `fingerprint(blob)` with `baseline["authorized_keys"][path]`, flags `command=` | implants 4 and 5; immune to fake comments |
+| `ssh_keys()` compares `fingerprint(blob)` with `baseline["authorized_keys"][path]`, flags `command=`; `key_evidence()` keeps the options prefix in the evidence | implants 4 and 5; immune to fake comments |
 | `preload()` reports any content in `/etc/ld.so.preload` | implant 6 |
 | `shell_rc()` covers `/etc/profile*`, `bash.bashrc`, `environment`, every home's rc files; new `profile.d` scripts flagged | implants 7 and 8 |
 | `misc()` covers `rc.local`, `init.d`, udev `RUN+=` | locations not planted here, but common |

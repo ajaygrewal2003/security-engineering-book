@@ -166,6 +166,28 @@ A wrong-dimension vector is rejected. A key sending ordinary, spread-out random 
 flagged (random 20-D Gaussian points are ~6 apart, far above 0.75), but gets `429` after 60
 queries.
 
+**Does the quota really reset each day?** Yes: the budget is counted per fixed one-day window
+(`WINDOW = 24 * 3600`), and the clock is injectable (`CLOCK`, or `audit(..., now=...)`), so a test
+can move time forward instead of waiting. `exploit/check_quota_window.py` does exactly that:
+```bash
+python3 exploit/check_quota_window.py
+```
+Real output:
+```
+ok   day 1: first 60 queries answered
+ok   day 1: query 61 refused with quota
+ok   day 1, one hour later: still refused
+ok   day 2: budget reset, query answered
+ok   day 2: history from day 1 dropped (bounded memory)
+ok   near-duplicate key blocked
+ok   a week later: blocked key is still blocked
+quota window checks passed
+```
+**What it means:** 60 answers, then `quota`, still `quota` an hour later, and a fresh budget once
+the next window starts. History older than one window is dropped, so a key's memory is bounded by
+`QUOTA` entries (it used to grow forever). A suspended key is *not* rehabilitated by the calendar:
+blocking survives window changes and needs a human review.
+
 ### Step 5 — Why the attacker's label-only pivot fails
 
 ```
@@ -234,19 +256,26 @@ An attacker can't do this step; it's how the lab scores the clone.
 
 ```diff
 +QUOTA, NEAR, OOD_NORM, MAX_SUSPICIOUS = 60, 0.75, 2.0 * math.sqrt(D), 5
++WINDOW = 24 * 3600  # quota window in seconds (one day)
++CLOCK = time.time   # injectable: tests replace this (or pass now=) to simulate days passing
 +
-+def audit(key, x):
-+    s = STATE.setdefault(key, {"n": 0, "sus": 0, "hist": [], "blocked": False})
++def audit(key, x, now=None):
++    now = CLOCK() if now is None else now
++    window = int(now // WINDOW)
++    s = STATE.setdefault(key, {"window": window, "n": 0, "sus": 0, "hist": [], "blocked": False})
 +    if s["blocked"]:
 +        return "blocked"                                  # 1. blocked keys stay blocked
++    if window != s["window"]:                             #    a new day: fresh budget
++        s["window"], s["n"] = window, 0
++    s["hist"] = [(t, h) for t, h in s["hist"] if now - t < WINDOW]   # bounded memory
 +    if s["n"] >= QUOTA:
-+        return "quota"                                    # 2. per-key budget
++        return "quota"                                    # 2. per-key, per-day budget
 +    s["n"] += 1
 +    norm = math.sqrt(sum(v * v for v in x))
-+    near = any(math.dist(x, h) < NEAR for h in s["hist"][-500:])
++    near = any(math.dist(x, h) < NEAR for _, h in s["hist"])
 +    if norm > OOD_NORM or near:                           # 3. classify the query
 +        s["sus"] += 1
-+    s["hist"].append(x)                                   # 4. record it
++    s["hist"].append((now, x))                            # 4. record it
 +    if s["sus"] >= MAX_SUSPICIOUS:                        # 5. block + alert
 +        s["blocked"] = True
 +        ALERTS.append(f"key {key} blocked: extraction pattern ...")
@@ -276,12 +305,13 @@ An attacker can't do this step; it's how the lab scores the clone.
 | Near-duplicate detection (`< 0.75`) | Boundary search | Bisection steps are close together by construction. |
 | OOD detection (`‖x‖ > 2√20 ≈ 8.9`) | Probing with huge inputs | Real customers' features don't look like that; huge inputs are a classic way to probe weights by saturation. |
 | Block after 5 flags, `/alerts` | Persistence | Turns the pattern into an incident a human reviews. |
-| Quota 60/day | Random-sampling fallback | Caps what one key can learn. |
+| Quota 60 per one-day window, injectable clock | Random-sampling fallback | Caps what one key can learn per day; resets when the next window starts; testable without waiting (`check_quota_window.py`). |
+| History kept for one window | Unbounded memory | At most `QUOTA` remembered queries per key. |
 | Input validation, `LOCK` | Malformed input, races | Wrong dimensions/NaN rejected; per-key state updated atomically. |
 
-The order (blocked → quota → classify → record → block) matters: a blocked key gets no more
-answers, quota is checked before counting, and the query that crosses the threshold is itself
-refused.
+The order (blocked → roll the window → quota → classify → record → block) matters: a blocked key
+gets no more answers even on a new day, the window is rolled before quota is checked, quota is
+checked before counting, and the query that crosses the threshold is itself refused.
 
 **What it still does NOT cover:**
 - **Sybils.** LAB.md's table: 240 random labelled queries (four keys) → fidelity 0.96, which
@@ -289,10 +319,16 @@ refused.
   contracts and output/boundary **watermarking** so a stolen clone can be proven.
 - **Smarter label-only attacks** that space queries > 0.75 apart (active learning on spread-out
   points) avoid the near-duplicate rule.
-- State is in memory: a server restart resets every key's history and quota; no time window
-  actually resets the "per day" quota either.
-- The audit only looks at the last 500 queries of each key, and does O(500) distance checks per
-  request.
+- **A patient attacker waits.** 60 per day per key is 1,800 a month: enough for a ~98% clone
+  of this model in about ten days. Windows are fixed and aligned to the clock, so a key can also
+  spend 60 queries just before midnight and 60 just after. A sliding window or token bucket
+  closes the burst; nothing closes the patience except per-account limits and detection across
+  days.
+- **Near-duplicate memory is one window.** A boundary search spread over several days, with each
+  bisection step on a different day, isn't compared against earlier days' queries.
+- **State is in memory.** A server restart resets every key's history and quota. Production keeps
+  it in a shared store (Redis, the API gateway's rate limiter) so it survives restarts and works
+  across replicas.
 
 ## 6. Verify
 
@@ -302,9 +338,18 @@ bash test.sh
 Real output: identical to Step 1, ending with
 ```
 server alerts: ['key attacker-key-1 blocked: extraction pattern (5 suspicious of 28)']
+ok   day 1: first 60 queries answered
+ok   day 1: query 61 refused with quota
+ok   day 1, one hour later: still refused
+ok   day 2: budget reset, query answered
+ok   day 2: history from day 1 dropped (bounded memory)
+ok   near-duplicate key blocked
+ok   a week later: blocked key is still blocked
+quota window checks passed
 TEST PASS
 ```
-`test.sh` also prints the patched server's `/alerts` so you can see the detection fired.
+`test.sh` also prints the patched server's `/alerts` so you can see the detection fired, then
+runs `exploit/check_quota_window.py` to check the daily reset with a fake clock.
 
 ## 7. If you're stuck / common mistakes
 
@@ -313,7 +358,8 @@ TEST PASS
 | `Address already in use` | Earlier server still running. | `pkill -f "server.py 2224"` then restart. |
 | Patched exploit says `equation solving: recovered model` | You still return `proba` (or a rounded one). | Return `{"label": ...}` only. |
 | Honest traffic gets blocked | `NEAR` too large or OOD threshold too small. | Use `NEAR = 0.75`, `OOD_NORM = 2√D`; random Gaussian inputs are ~6 apart. |
-| Second manual run is blocked immediately | The key's history persists in the running server. | Use a new key name or restart the server. |
+| Second manual run is blocked immediately | The key's history persists in the running server (blocking never expires; the quota resets only at the next day boundary). | Use a new key name or restart the server. |
+| `check_quota_window.py` fails at "day 2: budget reset" | `audit()` checks quota before rolling the window, or reads `time.time()` directly instead of `CLOCK`/`now`. | Roll the window first, and take time from the injectable clock. |
 | `JSONDecodeError` in exploit on patched | Your server returns non-JSON errors. | Always send a JSON body, even on 4xx. |
 | Fidelity on patched ≥ 0.95 | Quota not enforced, or blocked keys still answered. | Check `blocked` first, then `quota`, before computing the label. |
 

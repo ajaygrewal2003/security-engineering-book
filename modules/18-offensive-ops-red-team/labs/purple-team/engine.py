@@ -20,6 +20,9 @@ Field names may carry a pipe-separated modifier chain, applied left to right:
                                             exactly like real Sigma)
     urldecode, lower, strip               -> transforms applied to the *log* value and the
                                             *rule* value before comparison
+    pathnorm                              -> normalize a URL path: drop the query (?...) and
+                                            ;params, then any trailing slash. Combine with
+                                            urldecode first to defeat %3F etc.
     exists                               -> value true/false: field present or absent
 
 Values: a scalar or a list (list = OR, unless |all). null matches a missing field.
@@ -53,7 +56,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable
 
 OPERATORS = {"contains", "startswith", "endswith", "re", "exists"}
-TRANSFORMS = {"urldecode", "lower", "strip"}
+TRANSFORMS = {"urldecode", "lower", "strip", "pathnorm"}
 FLAGS = {"all", "cased"}
 KNOWN = OPERATORS | TRANSFORMS | FLAGS
 
@@ -106,6 +109,11 @@ def apply_transforms(value: str, mods: list[str]) -> str:
             value = value.lower()
         elif m == "strip":
             value = value.strip()
+        elif m == "pathnorm":
+            # drop query and ;params, then collapse a trailing slash
+            value = value.split("?", 1)[0].split(";", 1)[0]
+            if len(value) > 1:
+                value = value.rstrip("/")
     return value
 
 

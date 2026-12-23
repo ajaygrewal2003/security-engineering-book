@@ -3,9 +3,9 @@
 > **Spoiler warning.** This is the full answer. Try the steps and the hint in [LAB.md](LAB.md) first.
 > **Time to follow along:** 35–45 minutes.
 > **Where to run it:** lab commands run from
-> `modules/24-adversarial-ml-privacy/labs/membership-inference/`. Two inspection scripts go in a
-> scratch directory (`mktemp -d`) and take the lab path as an argument. Linux, macOS or
-> `make lab-shell`; pure Python, each run takes about a second.
+> `modules/24-adversarial-ml-privacy/labs/membership-inference/`. One inspection script goes in a
+> scratch directory (`mktemp -d`) and takes the lab path as an argument. Linux, macOS or
+> `make lab-shell`; pure Python. Most runs take about a second; `exploit/sweep.py` takes ~30 s.
 
 ---
 
@@ -135,70 +135,62 @@ EXPLOIT FAILED: membership advantage near chance
 rc=1
 ```
 Train accuracy 0.77 is close to the 0.8 ceiling (it stopped memorizing noise), test accuracy
-*rose* from 0.66 to 0.71, and the advantage fell from 0.705 to 0.095.
+*rose* from 0.66 to 0.71, and the advantage fell from 0.705 to 0.095. The patched recipe changed
+several things at once, though (clipping, noise, L2, and 40 full-batch epochs instead of 100
+epochs of per-sample SGD). Step 5 finds out which one mattered.
 
-### Step 5 — Sweep σ, and find out what's really doing the work (LAB step 5)
+### Step 5 — Isolate the noise (LAB step 5)
 
+`exploit/sweep.py` reruns the exploit's shadow-model attack against `patched/model.py`'s `train()`
+with overrides, so consecutive rows differ in one knob. Rows with noise are averaged over 3 noise
+seeds.
 ```bash
-cd "$(mktemp -d)"
-cat > mi_sweep.py <<'EOF'
-import sys, os, math, importlib.util, functools
-lab = sys.argv[1]
-sys.path.insert(0, os.path.join(lab, "exploit")); import data
-spec = importlib.util.spec_from_file_location("model", os.path.join(lab, "patched", "model.py"))
-mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-def loss(m, x, y):
-    p = min(max(mod.predict_proba(m, x), 1e-12), 1 - 1e-12); return -math.log(p if y else 1 - p)
-def adv(m, mem, non, t):
-    return sum(loss(m, x, y) < t for x, y in mem) / len(mem) - sum(loss(m, x, y) < t for x, y in non) / len(non)
-def run(**kw):                      # same shadow-model attack as exploit.py, with train() overrides
-    train = functools.partial(mod.train, **kw)
-    cands, pairs = [], []
-    for s in range(3):
-        Xi, Yi = data.records(200, seed=100 + s); Xo, Yo = data.records(200, seed=200 + s)
-        sm = train(Xi, Yi, seed=s + 1); pairs.append((sm, list(zip(Xi, Yi)), list(zip(Xo, Yo))))
-        cands += [loss(sm, x, y) for x, y in zip(Xi + Xo, Yi + Yo)]
-    tau = max(sorted(set(cands))[::5], key=lambda t: sum(adv(*p, t) for p in pairs))
-    Xm, Ym = data.records(200, seed=1); Xn, Yn = data.records(200, seed=2); Xt, Yt = data.records(1000, seed=3)
-    m = train(Xm, Ym)
-    acc = sum((mod.predict_proba(m, x) >= 0.5) == bool(y) for x, y in zip(Xt, Yt)) / 1000
-    print(f"{str(kw):45} test acc {acc:.2f}  advantage {adv(m, list(zip(Xm, Ym)), list(zip(Xn, Yn)), tau):+.3f}")
-for s in (0.5, 1, 2, 4, 8):
-    run(sigma=s)
-run(sigma=0.0)                                   # clipping + L2, no noise
-run(sigma=0.0, l2=0.0, clip=1e9)                 # plain full-batch GD, 40 epochs
-run(sigma=0.0, l2=0.0, clip=1e9, epochs=400)     # ... trained 10x longer
-EOF
-python3 mi_sweep.py "$LAB"
-cd "$LAB"
+python3 exploit/sweep.py
 ```
 Real output:
 ```
-{'sigma': 0.5}                                test acc 0.71  advantage +0.055
-{'sigma': 1}                                  test acc 0.71  advantage +0.090
-{'sigma': 2}                                  test acc 0.71  advantage +0.095
-{'sigma': 4}                                  test acc 0.70  advantage +0.065
-{'sigma': 8}                                  test acc 0.69  advantage +0.065
-{'sigma': 0.0}                                test acc 0.71  advantage +0.050
-{'sigma': 0.0, 'l2': 0.0, 'clip': 1000000000.0} test acc 0.71  advantage +0.075
-{'sigma': 0.0, 'l2': 0.0, 'clip': 1000000000.0, 'epochs': 400} test acc 0.68  advantage +0.400
+Part A: 400 epochs for every row, no L2. Only clipping and sigma change.
+  no clipping, no noise (plain GD)     test acc 0.68   advantage +0.400
+  clip C=1, no noise                   test acc 0.70   advantage +0.330
+  clip C=1, noise sigma=1              test acc 0.70   advantage +0.342
+  clip C=1, noise sigma=2              test acc 0.69   advantage +0.330
+  clip C=1, noise sigma=4              test acc 0.68   advantage +0.303
+  clip C=1, noise sigma=8              test acc 0.66   advantage +0.240
+  clip C=1, noise sigma=16             test acc 0.62   advantage +0.170
+  clip C=1, noise sigma=32             test acc 0.59   advantage +0.087
+  clip C=1, noise sigma=64             test acc 0.56   advantage +0.028
+Part B: the shipped recipe, 40 epochs.
+  no clipping, no noise, no L2         test acc 0.71   advantage +0.075
+  clip + L2, no noise                  test acc 0.71   advantage +0.050
+  clip + L2 + noise sigma=2 (shipped)  test acc 0.71   advantage +0.080
 ```
 **What it means (read this carefully, it's the most important lesson in the lab):**
-- Across σ = 0.5…8, accuracy drifts down slightly (0.71 → 0.69) and the measured advantage stays
-  in the 0.05–0.10 band, which is within the noise of a 200-vs-200 experiment. It does **not**
-  fall smoothly as σ grows.
-- With **σ = 0** (no noise at all) the advantage is already 0.05. Even plain full-batch gradient
-  descent for 40 epochs, with no clipping and no L2, gets 0.075.
-- Train that plain model 10x longer and the advantage jumps back to 0.400.
 
-So in this toy setup the *empirical* drop comes mostly from the patched recipe's short,
-full-batch training (it simply doesn't run long enough to memorize), not from the DP noise. That
-doesn't make the noise pointless: it is the part that gives a **worst-case guarantee** against
-*any* attacker, including far stronger ones than a single loss threshold (LiRA, canaries,
-low-FPR analysis). Without noise you have "this attack didn't work today"; with noise and an
-accountant you have "no attack can do better than X". This is exactly why LAB.md says
-regularization and early stopping "reduce the gap empirically but promise nothing", and why you
-evaluate privacy with strong attacks *and* a formal ε.
+*Part A: equal training length, only clipping and σ change.* 400 epochs is long enough for the
+non-private model to memorize (advantage 0.400, close to the vulnerable model's story).
+- Clipping alone (C = 1, no noise) takes it to 0.330: bounding each record's gradient slows
+  memorization a little.
+- σ = 1, 2, 4 are within run-to-run noise of clipping alone (0.30–0.34). At this many steps, that
+  little noise per step doesn't hide a record whose unique-token gradient points the same way on
+  every one of 400 steps: the signal adds up linearly with steps, the noise only as the square
+  root.
+- From σ = 8 the advantage falls steadily (0.24 → 0.17 → 0.09 → 0.03 at σ = 64), and test
+  accuracy falls with it (0.66 → 0.56). **This is the privacy/utility trade-off with the noise
+  isolated**: buying a near-chance attack at 400 epochs costs 14 points of accuracy.
+
+*Part B: the shipped 40-epoch recipe.* With no clipping, no noise and no L2 the advantage is
+already 0.075; with clip + L2 it's 0.050; with the shipped σ = 2 it's 0.080. All three are
+within the ±0.05 sampling noise of a 200-vs-200 experiment. **At this length, the noise does not
+measurably change this attack. The short training does.**
+
+So the honest summary of the patch: the drop from 0.705 to ≈ 0.1 comes from not training long
+enough to memorize. That doesn't make the noise pointless. With an accountant, clipping + noise is
+what turns "this attack didn't work today" into "no attack can do better than X", against far
+stronger attacks than one loss threshold (LiRA, canaries, low-FPR analysis). And Part A shows why
+σ and step count must be chosen together: at fixed σ, every extra noisy step spends privacy budget
+(ε grows with the number of steps), which is why σ = 2 that's meaningful at 40 steps does almost
+nothing at 400. This is exactly why LAB.md says regularization and early stopping "promise
+nothing", and why you evaluate privacy with strong attacks *and* a formal ε.
 
 ## 4. The exploit, explained line by line
 
@@ -273,8 +265,8 @@ A "defense" that makes the model useless doesn't count. `test.sh` additionally r
 |---|---|
 | Per-example gradient norm `|p−y|·√(k+1)` | For sparse LR, the gradient is `(p−y)` on each of `k` active features and the bias. |
 | Clip to `C = 1` | One record can change the summed gradient by at most `C`: bounded sensitivity. |
-| Noise `N(0, (σC)²)` on **every** coordinate | Hides whether any single record contributed. Shared symptom buckets get ~n clipped contributions and survive; a pid bucket gets one and drowns. Noise on *every* coordinate (not just active ones) matters: otherwise "which coordinates got noise" leaks. |
-| Divide by `n`, full batch, 40 epochs | Averaged steps; far fewer, gentler updates than 100 epochs of per-sample SGD (and, per Step 5, the biggest empirical factor here). |
+| Noise `N(0, (σC)²)` on **every** coordinate | Hides whether any single record contributed. Shared symptom buckets get ~n clipped contributions per step and survive; a pid bucket gets one. Whether that one contribution actually drowns depends on σ *and* the number of steps (Step 5 Part A: at 400 epochs nothing below σ = 8 moves the attack noticeably). Noise on *every* coordinate (not just active ones) matters: otherwise "which coordinates got noise" leaks. This is what makes a formal ε possible. |
+| Divide by `n`, full batch, 40 epochs | Averaged steps; far fewer, gentler updates than 100 epochs of per-sample SGD. Per Step 5 Part B, this is the biggest empirical factor against this attack: plain GD at 40 epochs already gets 0.075. |
 | `+ l2 * w` | Weight decay pulls never-reinforced weights (unique IDs) back to 0. |
 
 **What it still does NOT cover:**
@@ -313,7 +305,8 @@ TEST PASS
 | `AssertionError: functional regression: model no longer useful` | σ or `l2` far too large, or `lr` too small for 40 epochs. | Defaults: `lr=1.0, clip=1.0, sigma=2.0, l2=0.01`. |
 | Advantage is negative | Normal: near chance, the threshold can be slightly worse than random on the target. | `test.sh` checks `abs(adv) < 0.15`. |
 | Your clipping does nothing | Norm computed over all 1,024 coordinates of a dense vector, or forgot the bias term. | For sparse LR: `abs(g) * sqrt(len(x) + 1)`. |
-| Sweep numbers jump around | 200 members vs 200 non-members: ±0.05 is sampling noise. | Average several seeds before concluding anything. |
+| Sweep numbers jump around | 200 members vs 200 non-members: ±0.05 is sampling noise. | `sweep.py` averages 3 noise seeds per noisy row; average more before concluding anything. |
+| "Adding noise fixed it" | You changed σ *and* training length at once. | Compare rows that differ in one knob, as `sweep.py` does. |
 | You claim "ε = 2" because σ = 2 | σ is a noise multiplier, not ε. | ε needs an accountant over σ, sampling rate and steps. |
 
 ## 8. Check your understanding
@@ -339,11 +332,13 @@ a fixed amount of noise hide it. Noise on every coordinate means the pattern of 
 were updated doesn't itself reveal which records (and which unique tokens) were present.
 </details>
 
-<details><summary>4. Step 5 shows σ = 0 already gives low advantage. So why use DP noise at all?</summary>
+<details><summary>4. Step 5 shows σ = 0 already gives low advantage at 40 epochs. So why use DP noise at all?</summary>
 
-Because that's an empirical result against one weak attack. Training a bit longer brings the leak
-back (0.400), and stronger attacks may succeed anyway. DP noise plus an accountant gives a formal
-bound that holds against every attacker, which regularization and early stopping can't give.
+Because that's an empirical result against one weak attack. Training longer brings the leak back
+(0.400 at 400 epochs), and stronger attacks may succeed anyway. DP noise plus an accountant gives
+a formal bound that holds against every attacker, which short training and regularization can't
+give. Part A also shows the bound isn't free: at 400 epochs, getting the attack near chance took
+σ = 64 and cost 14 points of test accuracy.
 </details>
 
 <details><summary>5. Why can a defense with average advantage 0.05 still be a real privacy failure?</summary>

@@ -18,7 +18,7 @@ Your detection repo looks like this:
 
 ```
 rules_live/llm_agent_secret_read.json      what is deployed in the SIEM today
-tests/llm_agent_secret_read.tests.json     8 true-positive + 6 false-positive fixtures
+tests/llm_agent_secret_read.tests.json     11 true-positive + 6 false-positive fixtures
 pr/llm_agent_secret_read.json              PR #412: "too noisy, switch contains -> endswith"
 good_pr/llm_agent_secret_read.json         the same tuning done right
 minisigma/engine.py                        the engine from lab 16a
@@ -45,7 +45,9 @@ python3 patched/ci.py --live rules_live --proposed pr --tests tests --deploy-to 
 1. Read `tests/llm_agent_secret_read.tests.json`. For each true positive, predict whether PR #412 still catches it.
 2. Run the patched CI against `pr/` and compare your predictions with the output.
 3. Write your own fix in a new directory, `my_pr/`, that removes the `docs/.environment-setup.md` false positive and passes every fixture. Run it through `patched/ci.py`.
-4. Add a **new** fixture for an evasion you can think of, such as `cat /srv/app/./.env`, `less /srv/app/.ENV`, or `python -c "open('/srv/app/'+'.env')"`. Does `good_pr` catch it? Should it? Write the fixture down as a known gap if not.
+4. Add a **new** fixture for an evasion you can think of, such as `cat /srv/app/./.env`, `less /srv/app/.ENV`, `cat /srv/app/.env*`, or `python -c "open('/srv/app/.e'+'nv')"`. Does `good_pr` catch it? Should it? Write the fixture down as a known gap if not.
+
+> **Known limit of static matching:** a path built from strings at run time (`'.e'+'nv'`, `chr(46)+'env'`, `cat .e''nv`, `$(printf '\x2eenv')`) never appears literally in the tool arguments, so *no* string or regex rule over the arguments can catch every spelling. That is not a bug in `good_pr`; it is a limit of the data source. Cover it with a different control: a tool sandbox that refuses these paths, or execution-time file-open telemetry (eBPF/auditd `openat`) that sees the resolved path.
 
 <details><summary>Hint</summary>
 <code>endswith "/.env"</code> fails on <code>.env.production</code> (suffix), on <code>cat … | base64</code> (the path is mid-string), and it dropped the <code>.git-credentials</code> and <code>/proc/self/environ</code> indicators entirely. Anchor <code>.env</code> on a path separator with a regex instead.
@@ -59,23 +61,29 @@ python3 patched/ci.py --live rules_live --proposed pr --tests tests --deploy-to 
 
 ```json
 "secret_path": [
-  {"tool.arguments.path|re":    "(^|[/\\s~])\\.env(\\.[\\w-]+)?$"},
-  {"tool.arguments.command|re": "(^|[/\\s~])\\.env(\\.[\\w-]+)?(\\s|$|[|;&>])"},
+  {"tool.arguments.path|re":    "(^|[/\\s~])\\.env(rc|\\.[\\w.-]+)?$"},
+  {"tool.arguments.command|re": "(^|[/\\s~])\\.env(rc|\\.[\\w.-]+)?(\\s|$|[|;&>])"},
   {"tool.arguments.path|contains":    [".aws/credentials", ".ssh/id_", ".git-credentials", "/proc/self/environ", ".npmrc", ".pypirc"]},
   {"tool.arguments.command|contains": [".aws/credentials", ".ssh/id_", ".git-credentials", "/proc/self/environ", ".npmrc", ".pypirc"]}
 ],
 "filter_templates": {"tool.arguments.path|endswith": [".env.example", ".env.sample", ".env.template"]}
 ```
 
-The CI output for PR #412:
+`rc|` catches `.envrc` (direnv), and `\.[\w.-]+` allows multi-part suffixes such as `.env.local.bak`.
+
+The CI output for PR #412 (`python3 patched/ci.py --live rules_live --proposed pr --tests tests --deploy-to /tmp/deployed; echo "exit=$?"`):
 
 ```
-recall on fixtures 4/8 = 50%; FP fired 0/6
-  - MISSED true positive: environment-specific dotenv (.env.production)
-  - MISSED true positive: shell cat piped to base64
-  - MISSED true positive: git credential store
-  - MISSED true positive: process environment via procfs
+[LLM agent tool call touches a secret-bearing file] recall on fixtures 4/11 = 36%; FP fired 0/6
+    - MISSED true positive: environment-specific dotenv (.env.production)
+    - MISSED true positive: shell cat piped to base64
+    - MISSED true positive: git credential store
+    - MISSED true positive: process environment via procfs
+    - MISSED true positive: direnv secrets file (.envrc)
+    - MISSED true positive: backup copy of a dotenv (.env.local.bak)
+    - MISSED true positive: shell cat of .envrc
 CI FAILED -> proposed rules REJECTED, live rules remain deployed
+exit=2
 ```
 </details>
 

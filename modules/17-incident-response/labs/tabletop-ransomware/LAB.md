@@ -18,8 +18,13 @@ Learn to run, and to write a plan that survives, the decisions that dominate rea
 ## Steps
 
 1. Read `scenario.md` background and inject 1 **only**. Write down, in 3 minutes, what you'd do. Then reveal the next inject. Repeat through all 11.
-2. Run `python3 exploit/run_tabletop.py vulnerable/runbook.md`. Note that even the sections the weak runbook *has* (triage, containment, restore) count as stalls when they're too thin to act on. The grader requires ≥ 40 words of actual guidance.
-3. Before you open `patched/runbook.md`, write your own `my_runbook.md` with `<!-- cap: name -->` tags and iterate until `run_tabletop.py my_runbook.md` reports `EXPLOIT FAILED`.
+2. Run `python3 exploit/run_tabletop.py vulnerable/runbook.md`. Note that even the three sections the weak runbook *has* count as stalls, and the grader says why in brackets:
+   * `network-containment` is too thin: 38 words, under the 40-word minimum.
+   * `immutable-backup-restore` is 32 words. The untagged "## 4. Tell management" paragraph below it doesn't count: a section ends at its tag's next sibling heading, so untagged text can't pad a tagged one.
+   * `triage` has 42 words but fails the **substance** check: it never mentions paging, on-call, scope or what's affected ("tell the IT manager by email").
+
+   The grader requires, per section, ≥ 40 words, ≥ 25 *distinct* words (so `word word word …` padding fails), and at least one of the capability's keywords from `exploit/injects.json` in the body (so lorem ipsum fails). `exploit/filler/` holds two filler runbooks that `test.sh` checks are rejected.
+3. Before you open `patched/runbook.md`, write your own `my_runbook.md` with `<!-- cap: name -->` tags (one tag directly above each `##` heading) and iterate until `run_tabletop.py my_runbook.md` reports `EXPLOIT FAILED`.
 4. Compare yours with `patched/runbook.md`. Where do they differ in **decision authority** and **order of operations**?
 5. If you can, run it for real with 4–6 colleagues using `scenario.md`, and write the after-action report.
 
@@ -59,7 +64,7 @@ See `patched/runbook.md`. The capability-to-section map is:
 
 A plan works under stress when every likely decision has a **pre-agreed owner, criterion and order of operations**, and when it's been exercised. The robust runbook pre-authorises the time-critical actions (isolation, an east-west block, site disconnect at SEV1), reserves irreversible decisions (paying, wiping, public statements) for named roles with explicit criteria, and assumes the identity plane is compromised.
 
-**What it doesn't cover:** a word-count grader proves a section *exists*, not that it's *right* or that people know it. Only exercising it with the real people proves that. Plans also rot. Phone numbers, retainers and the IC rota need quarterly checks (see curveball C1).
+**What it doesn't cover:** a length, variety and keyword grader proves a section *exists and is on topic*, not that it's *right* or that people know it. Lorem ipsum with one keyword per section stuffed in still passes. Only exercising it with the real people proves that. Plans also rot. Phone numbers, retainers and the IC rota need quarterly checks (see curveball C1).
 
 ## Detection idea
 
@@ -68,5 +73,5 @@ Every inject is also a detection requirement. Inject 2 maps to alerts on remote 
 ## Stretch goals
 
 1. Add an inject for a **cloud-only** variant: an attacker with stolen AWS keys deletes snapshots and encrypts S3 objects with an attacker-controlled KMS key (SSE-C or cross-account KMS). Write the runbook section.
-2. Extend `run_tabletop.py` to check **owner** and **time target** fields per capability, not just word count.
+2. Extend `run_tabletop.py` to check **owner** and **time target** fields per capability, not just length, variety and keywords.
 3. Write the after-action report for your run, using the template in `scenario.md`.

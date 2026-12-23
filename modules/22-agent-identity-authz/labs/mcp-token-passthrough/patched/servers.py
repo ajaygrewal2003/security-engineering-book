@@ -9,6 +9,8 @@ Lab 22.2 (PATCHED): audience validation at every hop, and separate upstream toke
     never forwards T1.
   * files-api accepts only aud=files-api tokens obtained by an allowed client
     (azp=files-mcp), so a token issued to the MCP server can't be replayed at the API.
+  * files-api enforces scope on EVERY method: GET needs files:read, DELETE needs
+    files:write or files:delete. The downscoped T2 (files:read) can list but not delete.
 
 --- original vulnerable description follows for comparison ---
 VULNERABLE version proxied an upstream API with TOKEN PASSTHROUGH.
@@ -40,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tokens  # noqa: E402
 
 ALLOWED_UPSTREAM_CLIENTS = {"files-mcp"}
+REQUIRED_SCOPES = {"GET": {"files:read"}, "DELETE": {"files:write", "files:delete"}}  # any one of
 MCP_RESOURCE = "files-mcp"
 FILES = {"f1": {"owner": "alice", "name": "salaries.xlsx"}, "f2": {"owner": "alice", "name": "roadmap.md"}}
 UPSTREAM = None
@@ -73,6 +76,21 @@ class Upstream(Base):
             return None                                  # PATCH: audience + authorized party
         return c
 
+    def require_scope(self, c) -> bool:
+        """PATCH: the token must carry at least one scope that allows this HTTP method."""
+        granted = set(str(c.get("scope", "")).split())
+        if granted & REQUIRED_SCOPES.get(self.command, set()):
+            return True
+        need = " ".join(sorted(REQUIRED_SCOPES.get(self.command, set()))) or "none"
+        b = json.dumps({"error": "insufficient_scope", "required_any_of": need}).encode()
+        self.send_response(403)
+        self.send_header("WWW-Authenticate", f'Bearer error="insufficient_scope", scope="{need}"')
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+        return False
+
     def do_GET(self):
         if self.path.startswith("/idp/issue?"):      # lab stand-in for a completed OAuth flow
             q = dict(urllib.parse.parse_qsl(self.path.split("?", 1)[1]))
@@ -82,6 +100,8 @@ class Upstream(Base):
         c = self.claims()
         if not c:
             return self.send_json(401, {"error": "invalid_token"})
+        if not self.require_scope(c):                    # PATCH: scope checked on GET too
+            return
         if self.path == "/files":
             return self.send_json(200, [dict(id=k, **v) for k, v in FILES.items() if v["owner"] == c["sub"]])
         self.send_json(404, {})
@@ -90,6 +110,8 @@ class Upstream(Base):
         c = self.claims()
         if not c:
             return self.send_json(401, {"error": "invalid_token"})
+        if not self.require_scope(c):                    # PATCH: files:read can't delete
+            return
         m = re.fullmatch(r"/files/(\w+)", self.path)
         if m and m.group(1) in FILES and FILES[m.group(1)]["owner"] == c["sub"]:
             del FILES[m.group(1)]

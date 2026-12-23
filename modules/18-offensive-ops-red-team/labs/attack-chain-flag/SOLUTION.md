@@ -355,14 +355,14 @@ EXPLOIT SUCCEEDED
 PASS: chain works on vulnerable, is blocked on patched, legit admin still works
 ```
 
-`test.sh` starts each server on port 21010 (override with `PORT=...`), runs the exploit, and kills the server. Make sure no server of your own is still running on that port first (see the first row below).
+`test.sh` first checks that port 21010 is free and aborts with a clear message (`ERROR: port 21010 is already in use ...`, exit 3) if a stale server from a previous run is holding it. Otherwise it starts each server on port 21010 (override with `PORT=...`), runs the exploit, and kills the server.
 
 ## 7. If you're stuck / common mistakes
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `test.sh` prints `FAIL: vulnerable=1 (want 0) patched=1 (want 1) functional=0 (want 0)` and the "vs vulnerable" section shows `GET /config.bak -> 404` | a **patched** server you started by hand is still listening on 21010, so test.sh's vulnerable server couldn't bind and the exploit hit yours | `pgrep -af "server.py 21010"`, then `kill <pid>`; or `PORT=21011 bash test.sh` |
-| `OSError: [Errno 98] Address already in use` (macOS: `Errno 48`) | something already on 21010 | stop it as above, or pick another port for both server and exploit |
+| `test.sh` exits with `ERROR: port 21010 is already in use` (exit 3) | a server you started by hand (or a previous failed run) is still listening on 21010, so test.sh's server couldn't bind and the exploit would hit the wrong process | `fuser -k 21010/tcp` (or `pgrep -af "server.py 21010"`, then `kill <pid>`); or `PORT=21011 bash test.sh` |
+| `OSError: [Errno 98] Address already in use` (macOS: `Errno 48`) when you start a server by hand | something already on 21010 | stop it as above, or pick another port for both server and exploit |
 | `kill %1` doesn't stop the server | you started it as `cd ... && python3 ... &`, which backgrounds a subshell | start it as a separate command, or kill by PID from `pgrep` |
 | `curl: (7) Failed to connect` | server not running, or still starting | check the `listening on` message; wait a second |
 | `--legit` prints `[legit] login failed -> 501` against the vulnerable server | expected: there's no `/login` route (501 = method not implemented) | run `--legit` against `patched/` |

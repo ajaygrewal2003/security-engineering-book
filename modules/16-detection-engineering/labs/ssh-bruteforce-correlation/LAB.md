@@ -34,11 +34,13 @@ Nov  3 09:05:45 web1 sshd[4031]: Accepted password for deploy from 203.0.113.66 
 
 ```bash
 cd modules/16-detection-engineering/labs/ssh-bruteforce-correlation
-python3 data/make_logs.py                 # optional regenerate
+python3 data/make_logs.py                 # REQUIRED on a fresh clone: *.log is gitignored
 python3 vulnerable/detect.py exploit/attack_auth.log    # silence
 python3 patched/detect.py    exploit/attack_auth.log    # two alerts
 bash test.sh
 ```
+
+> **Note:** the repo's `.gitignore` ignores `*.log`, so `exploit/attack_auth.log` and `data/benign_auth.log` do not exist on a fresh clone. Run `data/make_logs.py` first (it is deterministic, so re-running it is harmless). `test.sh` runs it for you.
 
 1. Read `exploit/attack_auth.log`. Count failures per IP per calendar minute for attacker A. What's the maximum?
 2. Why does attacker B (bastion1) produce nothing at all in the naive detector? There are three independent reasons.

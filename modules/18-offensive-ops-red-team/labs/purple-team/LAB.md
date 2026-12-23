@@ -13,9 +13,9 @@
 >
 > | Directory | In an AppSec lab | Here |
 > |---|---|---|
-> | `vulnerable/rules/` | vulnerable code | a **naive rule** copied from one event (exact `/config.bak`, case-sensitive) |
-> | `patched/rules/` | fixed code | a **robust rule**: regex on backup suffixes, `200`-only, normalized join key |
-> | `exploit/` | the attack | `capture.py` (runs 18a to emit telemetry) + `evade.py` (did it alert?) |
+> | `vulnerable/rules/` | vulnerable code | a **naive rule** copied from one event (exact `/config.bak`, case-sensitive, no status check). It *misses* the real chain AND *false-positives* on a benign 404 scanner |
+> | `patched/rules/` | fixed code | a **robust rule**: path normalized (URL-decode, drop query/`;params`/trailing slash), regex on backup suffixes incl. `~`/`.swp`, `200`-only, normalized join key |
+> | `exploit/` | the attack | `capture.py` (runs 18a to emit `attack_access.jsonl`) + `attack_variants.jsonl` (equivalent backup-path spellings) + `evade.py` (did every source alert?) |
 > | "exploit succeeds" | you got in | **the attack produced no alert** |
 
 ## Goal
@@ -57,11 +57,20 @@ bash test.sh
    matches `path` **exactly** against `/config.bak`; the attacker fetched
    `/config.bak?cb=1734`. Same resource, different string — the step never fires,
    so the sequence never starts. (The admin step is pinned to the exact
-   `/admin/flag` too, and both use `|cased`.)
-3. Study `patched/rules/backup_then_admin.json`: a regex that matches the backup
-   suffix regardless of query string, a `status: 200` requirement, `/admin/`
-   prefix, and a normalized join key. Confirm it catches the attack.
-4. Run the robust rule over the **benign** corpus and make sure it's silent.
+   `/admin/flag` too, and both use `|cased`.) Now run the **same naive rule over
+   the benign corpus**: it *does* fire, on the scanner that probed `/config.bak`
+   (404) then `/admin/flag` (401) — because it never checks the status. A rule
+   that both misses the real attack and pages on a 404 scan is worse than nothing.
+3. Study `patched/rules/backup_then_admin.json`: the backup path is normalized
+   (`path|urldecode|pathnorm|re`) — URL-decoded, with the query, `;params` and a
+   trailing slash stripped — then matched against a regex of backup suffixes
+   (`.bak/.old/.bkp/.backup/.save/.config`, vim `.swp/.swo`, and trailing-`~`).
+   Both steps require `status: 200`, admin uses a `/admin/` prefix, and the join
+   key is normalized. Confirm it catches the attack and every variant.
+4. Run `python3 engine.py --rules patched/rules --logs exploit/attack_variants.jsonl`
+   to see the equivalent spellings (`/config.bak;`, `/config.bak%3Fx`,
+   `/config.bak/`, `/settings.php~`, `/.config.swp`) all alert. Then run the robust
+   rule over the **benign** corpus and make sure it's silent.
 5. `bash test.sh`.
 
 <details><summary>Hint 1 — equivalent URLs</summary>
@@ -85,13 +94,16 @@ not any single event — is what separates attack from noise.
 
 **Full walkthrough: [SOLUTION.md](SOLUTION.md)**
 
-Why the naive rule misses: `path|cased: "/config.bak"` can't match
-`/config.bak?cb=1734`, and `by: "src_ip"` without normalization is brittle.
+Why the naive rule misses the real chain: `path|cased: "/config.bak"` can't match
+`/config.bak?cb=1734`. And because it has no `status` requirement, it *also*
+false-positives on the benign scanner (`/config.bak` 404 → `/admin/flag` 401 from
+one IP). `test.sh` asserts that false positive as part of the lesson. The robust
+rule normalizes the path and pins both steps to `200`.
 
 The robust `backup_read` selection:
 
 ```json
-"backup_read": { "path|re": "(?i)/[^?]*\\.(bak|old|bkp|backup|save|swp|config)(\\?|$)", "status": 200 },
+"backup_read": { "path|urldecode|pathnorm|re": "(?i)/[^?;]*(\\.(bak|old|bkp|backup|save|swp|swo|config)|~)$", "status": 200 },
 "admin_access": { "path|startswith": "/admin/", "status": 200 },
 "sequence": { "steps": ["backup_read","admin_access"], "by": "src_ip|strip|lower",
               "within_seconds": 600, "timestamp": "ts" }
@@ -101,7 +113,7 @@ Each precision feature, tied to a benign event that would otherwise fire:
 
 | Benign event | Stays silent because |
 |---|---|
-| scanner `GET /config.bak` → **404** | `backup_read` requires `status: 200` |
+| scanner `GET /config.bak` → **404** (naive rule's false positive) | `backup_read` requires `status: 200` |
 | scanner `GET /admin/flag` → **401** | `admin_access` requires `status: 200` |
 | ops `GET /admin/health` ×3 → 200 | no preceding backup `200` from that IP |
 | real admin `GET /admin/flag` → 200 | no preceding backup `200` from that IP |
@@ -116,7 +128,11 @@ The robust rule matches the **meaning** of each step (a successfully served
 backup; a successful admin call) and binds them into an ordered, time-bounded,
 same-principal **sequence**. Its precision is structural (outcome `200`, order,
 join key, window), not a brittle string literal — the same lesson as Module 16's
-MFA→CreateAccessKey rule, applied to web access logs.
+MFA→CreateAccessKey rule, applied to web access logs. Normalizing the path
+(URL-decode, drop query/`;params`/trailing slash) before the regex means the
+equivalent spellings in `attack_variants.jsonl` — `/config.bak;`, `/config.bak%3Fx`,
+`/config.bak/`, `/settings.php~`, `/.config.swp` — all collapse to the same
+resource and fire the same rule.
 
 **What it does not cover:**
 

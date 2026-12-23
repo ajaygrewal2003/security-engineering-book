@@ -160,6 +160,7 @@ curl -s -w ' %{http_code}\n' -X PATCH localhost:19094/me -H "Authorization: Bear
 curl -s -w ' %{http_code}\n' -X PATCH localhost:19094/me -H "Authorization: Bearer $T" -d '{"display_name":"Dave"}'
 curl -s -w ' %{http_code}\n' -X PATCH localhost:19094/me -H "Authorization: Bearer $T" -d '{"display_name":42}'
 curl -s -w ' %{http_code}\n' localhost:19094/signup -d '{"username":"x","password":"pw"}'
+curl -s -w ' %{http_code}\n' localhost:19094/signup -d '{"username":"   ","password":"pw","email":"s@x"}'
 ```
 
 ```
@@ -168,12 +169,14 @@ curl -s -w ' %{http_code}\n' localhost:19094/signup -d '{"username":"x","passwor
 {"username": "dave", "email": "d@x", "is_admin": false, "credits": 0, "email_verified": false, "display_name": "Dave"} 200
 {"error": "invalid display_name"} 400
 {"error": "missing: ['email']"} 400
+{"error": "username must not be empty"} 400
 ```
 
 **What it means:**
 - Unknown fields → 400 with the field names. The whole request is rejected; nothing is partially applied.
 - A legitimate edit (`display_name`) still works.
 - Wrong types (`42` instead of a string) and missing required fields are rejected too.
+- An empty or whitespace-only `username` is rejected: it is a `str`, so the type check alone would let it through, and the handler checks `.strip()` separately.
 
 **Reject or silently drop? (LAB step 3 discussion.)** Rejecting makes probing loud (you can log and alert on it) and surfaces client bugs early (a typo like `dispaly_name` fails instead of silently doing nothing). Dropping is friendlier to old clients that send extra fields and hides your field names from attackers. This lab rejects; many public APIs drop and log. Either is safe as long as unknown fields never reach the record.
 
@@ -189,7 +192,8 @@ kill $PID
 [*] GET /admin -> 403 {'error': 'admins only'}
 EXPLOIT FAILED
 exit code: 1
-signup 201, patch 200 -> {'username': 'evea9e80b', 'email': 'e@x', 'is_admin': False, 'credits': 0, 'email_verified': False, 'display_name': 'Eve'}
+signup 201, patch 200 -> {'username': 'evebca63f', 'email': 'e@x', 'is_admin': False, 'credits': 0, 'email_verified': False, 'display_name': 'Eve'}
+signup with empty / whitespace username -> [400, 400]
 exit code: 0
 ```
 
@@ -251,6 +255,8 @@ The proof: the admin-only endpoint returns its secret.
 +        data, err = validate(self.body(), SIGNUP_FIELDS, required=("username", "password", "email"))
 +        if err:
 +            return self.send(400, {"error": err})
++        if not data["username"].strip():                       # "" and "   " are not usernames
++            return self.send(400, {"error": "username must not be empty"})
 +        user = {"username": data["username"], "password": data["password"], "email": data["email"],
 +                "is_admin": False, "credits": 0, "email_verified": False}   # server-owned fields set here only
 +        if user["username"] in USERS:
@@ -271,7 +277,7 @@ Why each change closes the hole:
 1. **Allowlist per operation.** Signup may write `username/password/email`; profile update may write `email/display_name`. Each operation has its own list, because "what can a user set" depends on the action (you set `username` once, never again).
 2. **Unknown fields are rejected, not ignored.** `set(body) - set(schema)` catches `is_admin`, `credits`, typos, and any column added to the model next year. The storage model can grow without silently becoming writable, which is the deep fix: **writable fields are decided in code, separately from storage**.
 3. **Server-owned fields are assigned only by server logic.** In signup the record is built field by field, and `is_admin/credits/email_verified` are literals, never read from the request.
-4. **Type and length checks.** `"is_admin": "yes"` style type confusion and huge values are rejected.
+4. **Type and length checks.** `"is_admin": "yes"` style type confusion and huge values are rejected, and an empty or whitespace-only `username` gets a 400 (the old code's `not user.get("username")` check is kept, tightened with `.strip()`).
 5. **Allowlist, not denylist.** The old PATCH used a denylist (`k != "username"`), which fails open for every field you forgot.
 
 **What it still does NOT cover:**
@@ -279,7 +285,7 @@ Why each change closes the hole:
 - **Nested objects.** `{"profile": {"is_admin": true}}` needs a schema at every level.
 - **Side effects of allowed fields.** Changing `email` should probably reset `email_verified` and require re-verification; the patch doesn't do that.
 - **Response filtering.** `/me` still serializes the storage record (minus `password`). A separate *output* DTO would stop internal fields leaking and make recon harder (stretch goal 2).
-- The patched schema accepts an empty `username` (`""` is a `str` of length 0). Not a security hole here, but real validators also enforce format and minimum length.
+- **Username format.** The patch rejects empty and whitespace-only usernames, but nothing else: real validators also enforce a character set, a minimum length and Unicode normalization (so `admin` and `ａｄｍｉｎ` can't both exist).
 
 ## 6. Verify
 
@@ -292,8 +298,8 @@ Real output:
 
 ```
 == exploit vs vulnerable ==
-[*] signup with is_admin=true -> 201 {'token': '6W3CIoqtPa8lRuTSBg70Ww', 'user': {'is_admin': True, 'credits': 0, 'email_verified': False, 'username': 'eved495ba', 'email': 'e@x'}}
-[*] PATCH /me with server-owned fields -> 200 {'is_admin': True, 'credits': 1000000, 'email_verified': True, 'username': 'eved495ba', 'email': 'e@x'}
+[*] signup with is_admin=true -> 201 {'token': 'qA6QBdwc8pT1B4tLKoYFsg', 'user': {'is_admin': True, 'credits': 0, 'email_verified': False, 'username': 'eve11d2dc', 'email': 'e@x'}}
+[*] PATCH /me with server-owned fields -> 200 {'is_admin': True, 'credits': 1000000, 'email_verified': True, 'username': 'eve11d2dc', 'email': 'e@x'}
 [*] GET /admin -> 200 {'secret': 'FLAG{bind_only_what_you_mean}'}
 EXPLOIT SUCCEEDED
 == exploit vs patched ==
@@ -302,7 +308,8 @@ EXPLOIT SUCCEEDED
 [*] GET /admin -> 403 {'error': 'admins only'}
 EXPLOIT FAILED
 == functional check vs patched ==
-signup 201, patch 200 -> {'username': 'eve20b92c', 'email': 'e@x', 'is_admin': False, 'credits': 0, 'email_verified': False, 'display_name': 'Eve'}
+signup 201, patch 200 -> {'username': 'evebc3dde', 'email': 'e@x', 'is_admin': False, 'credits': 0, 'email_verified': False, 'display_name': 'Eve'}
+signup with empty / whitespace username -> [400, 400]
 PASS: exploit succeeds on vulnerable, fails on patched
 ```
 

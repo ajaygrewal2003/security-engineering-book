@@ -6,7 +6,9 @@ For every entry:
   * refuse symlink entries (Unix mode bits in external_attr);
   * enforce limits on entry count, per-file size and total size, reading in
     chunks so the *declared* size can't lie (zip bombs);
-  * don't overwrite existing files.
+  * don't overwrite existing files;
+  * if writing fails part-way (e.g. a size limit trips), delete every file this
+    call created, including the truncated one, so nothing partial is left.
 
 (Or just use zipfile.extractall(), which sanitises names, and for tarfile use
 extractall(filter="data"), the default since Python 3.14.)
@@ -47,18 +49,26 @@ def extract(zip_path: str, dest: str) -> list:
             if stat.S_ISLNK(info.external_attr >> 16):
                 raise UnsafeArchive(f"symlink entry {info.filename!r} refused")
             plan.append((info, _safe_target(dest_real, info.filename)))
-        for info, target in plan:
-            if info.is_dir():
-                os.makedirs(target, exist_ok=True)
-                continue
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            size = 0
-            with zf.open(info) as src, open(target, "xb") as out:       # "x": never overwrite
-                while chunk := src.read(65536):
-                    size += len(chunk)
-                    total += len(chunk)
-                    if size > MAX_FILE or total > MAX_TOTAL:
-                        raise UnsafeArchive("archive too large (possible zip bomb)")
-                    out.write(chunk)
-            written.append(target)
+        try:
+            for info, target in plan:
+                if info.is_dir():
+                    os.makedirs(target, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                size = 0
+                with zf.open(info) as src, open(target, "xb") as out:   # "x": never overwrite
+                    written.append(target)       # created now; remove it too if we bail out below
+                    while chunk := src.read(65536):
+                        size += len(chunk)
+                        total += len(chunk)
+                        if size > MAX_FILE or total > MAX_TOTAL:
+                            raise UnsafeArchive("archive too large (possible zip bomb)")
+                        out.write(chunk)
+        except BaseException:
+            for path in written:                  # no partial or truncated files left behind
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+            raise
     return written

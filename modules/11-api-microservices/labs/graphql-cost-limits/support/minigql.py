@@ -77,6 +77,11 @@ class GraphQLError(Exception):
     pass
 
 
+class BadArgument(GraphQLError):
+    """An argument has the wrong type (e.g. `first: "x"`). Servers answer HTTP 400."""
+
+
+
 # ---------------------------------------------------------------- parser
 class Field:
     __slots__ = ("alias", "name", "args", "selections")
@@ -225,7 +230,9 @@ def _resolve_field(type_name, obj, f, ctx):
     if kind == "list":
         first = f.args.get("first")
         if first is not None:
-            value = value[:max(0, int(first))]
+            if not isinstance(first, int) or isinstance(first, bool):
+                raise BadArgument(f"argument 'first' on '{f.name}' must be an integer, got {first!r}")
+            value = value[:max(0, first)]
         return [_select(spec["type"], item, f.selections, ctx) for item in value]
     return None if value is None else _select(spec["type"], value, f.selections, ctx)
 

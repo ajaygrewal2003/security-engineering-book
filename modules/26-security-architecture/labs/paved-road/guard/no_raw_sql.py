@@ -10,6 +10,9 @@ runtime:
     f"...{x}..."           (JoinedStr)
     "..." + x  /  "%s" % x (BinOp)
     "...".format(x)        (Call to .format)
+    " ".join([... x ...])  (Call to .join with any non-constant part)
+It also tracks simple variables: `sql = <dynamic>` or `sql += <anything but a
+string constant>` marks `sql` as tainted, so a later `execute(sql)` is caught.
 Plain string constants with `?` placeholders are allowed: they can't carry
 attacker data into the SQL grammar. Files named saferoad.py are exempt (that is
 the one reviewed place allowed to assemble SQL).
@@ -27,11 +30,23 @@ import sys
 SINKS = {"execute", "executemany", "executescript"}
 
 
+DOCS = "modules/26-security-architecture/README.md#3-secure-by-default-and-paved-roads"
+
+
+def _const_str(node: ast.AST) -> bool:
+    return isinstance(node, ast.Constant) and isinstance(node.value, str)
+
+
 def dynamic(node: ast.AST) -> bool:
     if isinstance(node, (ast.JoinedStr, ast.BinOp)):
         return True
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
-        return True
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        if node.func.attr == "format":
+            return True
+        if node.func.attr == "join":
+            # " ".join(["SELECT 1", "FROM t"]) is constant; anything else is built at runtime
+            parts = node.args[0] if node.args else None
+            return not (isinstance(parts, (ast.List, ast.Tuple)) and all(_const_str(e) for e in parts.elts))
     return False
 
 
@@ -42,6 +57,9 @@ def check(path: pathlib.Path) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and dynamic(node.value):
             tainted |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+        elif (isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name)
+              and not _const_str(node.value)):
+            tainted.add(node.target.id)      # sql += q  builds SQL at runtime too
     out = []
     for node in ast.walk(tree):
         if (
@@ -54,7 +72,7 @@ def check(path: pathlib.Path) -> list[str]:
             if dynamic(a) or (isinstance(a, ast.Name) and a.id in tainted):
                 out.append(
                     f"{path}:{node.lineno}: dynamic SQL passed to .{node.func.attr}(); "
-                    "use saferoad.select/insert (see docs/paved-road.md)"
+                    f"use saferoad.select/insert (see {DOCS})"
                 )
     return out
 

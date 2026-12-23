@@ -255,7 +255,7 @@ rc=0
 {"jsonrpc": "2.0", "id": 2, "result": {"content": [{"type": "text", "text": "DB_[REDACTED]\n[REDACTED]"}], "isError": false}}
 ```
 
-**What it means:** in monitor mode every would-be denial is logged with `"decision": "deny", "mode": "monitor"` but the call is **forwarded**, so `shell_exec` ran and the exploit "succeeded" via C. Two things still apply in monitor mode: `tools/list` filtering and **result redaction** (`redaction` events, `DB_[REDACTED]`). That's why A and B didn't leak the real key: the traversal read was forwarded, but the result was scrubbed before the agent saw it, so the exfil emails carried `[REDACTED]`. Redaction is layer 2 doing its job. In production you'd run monitor mode for a week, review the `deny` lines for false positives (benign calls you'd break), tune, then switch to `enforce`.
+**What it means:** in monitor mode every would-be denial is logged with `"decision": "deny", "mode": "monitor"` but the call is **forwarded**, so `shell_exec` ran and the exploit "succeeded" via C. Monitor mode is not log-only. Two things still apply in monitor mode: `tools/list` filtering and **result redaction** (`redaction` events, `DB_[REDACTED]`). That's why A and B didn't leak the real key: the traversal read was forwarded, but the result was scrubbed before the agent saw it, so the exfil emails carried `[REDACTED]`. Redaction is layer 2 doing its job. In production you'd run monitor mode for a week, review the `deny` lines for false positives (benign calls you'd break), tune, then switch to `enforce`.
 
 ### Step 7 — Run the unit tests
 

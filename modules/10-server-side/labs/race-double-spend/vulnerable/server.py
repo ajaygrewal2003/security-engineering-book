@@ -97,6 +97,12 @@ class Server(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
+    import atexit, shutil, signal
+    atexit.register(shutil.rmtree, os.path.dirname(DB), True)   # delete the temp DB dir on exit
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))        # so `kill PID` runs the cleanup too
     init()
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 19105
-    Server(("127.0.0.1", port), Handler).serve_forever()
+    try:
+        Server(("127.0.0.1", port), Handler).serve_forever()
+    except KeyboardInterrupt:
+        pass

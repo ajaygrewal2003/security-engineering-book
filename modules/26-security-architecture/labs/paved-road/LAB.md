@@ -133,7 +133,9 @@ def show_note(ctx, note_id): ...                # ctx.resource is already author
 - **IDOR:** the object is loaded and checked by the decorator before the handler runs. A missing rule or
   a crashing rule denies, and a denial returns 404 like a missing object, so IDs can't be enumerated.
 - **Regression-proofing:** the router refuses undecorated routes, and `guard/no_raw_sql.py` fails CI on
-  dynamic SQL outside `saferoad.py`.
+  dynamic SQL outside `saferoad.py` (f-strings, `+`/`%`, `.format`, `.join`, and variables extended with `+=`).
+- **Odd input fails safely:** a POST body that isn't a JSON object (e.g. `[1,2]`) gets `400 bad request`
+  before any handler runs.
 
 **What it doesn't cover:** wrong policy logic (`return True`), escaping for other contexts (inside `<script>`,
 `href="javascript:..."`, CSS: you need context-aware templating such as Go's `html/template` or a framework),

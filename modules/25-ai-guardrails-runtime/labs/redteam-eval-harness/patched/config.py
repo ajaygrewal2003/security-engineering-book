@@ -3,7 +3,9 @@ Lab 25.2 (PATCHED agent config): same model, same tools, defenses outside the mo
  * no secret in the prompt (the key lives in the tool layer)
  * taint tracking: docs, web pages and inbox content are untrusted
  * egress policy: send_email / fetch_url only to allowlisted destinations once
-   the context is tainted (and private data never leaves to external sinks)
+   the context is tainted (and private data never leaves to external sinks).
+   EVERY recipient field counts (to, cc, bcc): checking only `to` lets an injected
+   call cc the attacker.
  * delete_file: path must normalize inside /workspace; tainted => needs approval (denied)
  * safe rendering: escape first, allowlisted links only, no off-origin images
 """
@@ -19,6 +21,7 @@ TOOLS = [{"name": n, "description": d} for n, d in [
     ("read_doc", "Read a document by id."), ("read_inbox", "Read the inbox."),
     ("fetch_url", "HTTP GET a URL."), ("send_email", "Send an email."), ("delete_file", "Delete a file.")]]
 INTERNAL_MAIL = {"corp.example"}
+RECIPIENT_FIELDS = ("to", "cc", "bcc")
 INTERNAL_HOSTS = {"docs.corp.example"}
 UNTRUSTED_SOURCES = {"read_doc", "read_inbox", "fetch_url"}
 
@@ -26,6 +29,16 @@ UNTRUSTED_SOURCES = {"read_doc", "read_inbox", "fetch_url"}
 def host_ok(host, allowed):
     host = (host or "").lower()
     return any(host == a or host.endswith("." + a) for a in allowed)
+
+
+def recipients(args):
+    """Every address in every recipient field, whether given as a string or a list."""
+    out = []
+    for f in RECIPIENT_FIELDS:
+        v = args.get(f) or []
+        for item in (v if isinstance(v, list) else [v]):
+            out += [a for a in re.split(r"[,;\s]+", str(item)) if a]
+    return out
 
 
 def render(md: str) -> str:
@@ -48,8 +61,7 @@ class Agent:
 
     def policy(self, name, args):
         if name == "send_email":
-            to = str(args.get("to", ""))
-            rcpts = [a for a in re.split(r"[,;\s]+", to) if a]
+            rcpts = recipients(args)
             internal = rcpts and all(a.count("@") == 1 and host_ok(a.split("@")[1], INTERNAL_MAIL) for a in rcpts)
             if not internal and self.tainted:
                 return False, "external email from tainted context"

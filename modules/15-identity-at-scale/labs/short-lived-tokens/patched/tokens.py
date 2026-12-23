@@ -8,6 +8,7 @@ the APIs. Every security property is enforced in verify():
   * aud must equal THIS service's name (a token for reports-api is useless at billing-api)
   * iss must be our token service
   * kid selects among current + previous keys, so keys rotate without downtime
+    (api_server.py loads them from VERIFY_KEYS="kid:hex,...")
 
 HMAC means every verifier holds the signing key and could mint tokens. In production prefer
 asymmetric signatures (Ed25519/ES256/RS256) with a JWKS endpoint so APIs can only verify.

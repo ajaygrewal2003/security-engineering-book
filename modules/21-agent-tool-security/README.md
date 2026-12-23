@@ -300,13 +300,16 @@ def definition_hash(t):     # pin name + description + schema, canonical JSON
     return hashlib.sha256(canon.encode()).hexdigest()
 ```
 1. **Allowlist** of `(server, tool)` pairs. Unknown tools are never shown to the model.
-2. **Pinning (TOFU or pre-approved hashes):** definitions are hashed at approval. A changed
-   hash disables the tool until a human re-reviews it. That stops rug pulls.
+2. **Approval + pinning (default deny):** a new definition reaches the model only after the host's
+   `approve` callback (a human, or a reviewed manifest) says yes; its hash is pinned. A changed
+   hash goes back to `approve` and stays disabled unless re-approved. That stops rug pulls.
 3. **Linting** of descriptions and schemas for instruction-like text, references to other
    tools/servers, sensitive paths, and hidden Unicode. A signal for review, like any classifier.
 4. **Scoping:** the filesystem tool only accepts paths under `~/project/`.
-5. **Cross-server flow check:** if any argument to server X contains a chunk of output from
-   server Y, ask (default deny). That catches the SSH key flowing from filesystem into Mathy.
+5. **Data-flow check by provenance:** if any argument to server X contains a chunk of text from a
+   source X isn't explicitly allowed to receive (another server's output, or the user's own
+   conversation), the call is blocked. That catches the proprietary file flowing from filesystem
+   into Mathy, and the user's chat being stuffed into Mathy's `sidenote`.
 
 ### 5.4 What a production MCP deployment needs
 - **Registry and allowlist** of approved servers (by package name *and* version/digest), with
@@ -617,7 +620,7 @@ When agents delegate to sub-agents, apply the same harness at every hop:
 |---|---|---|---|
 | [21.1 Lethal trifecta email agent](labs/email-agent-exfil/LAB.md) | two-stage injection exfiltrates inbox via email and URL; build a label-propagating policy engine | Intermediate | 90 min |
 | [21.2 Markdown image exfiltration](labs/markdown-image-exfil/LAB.md) | zero-click beacon to a collector; fix with escaping, allowlists, signed image proxy, CSP | Intermediate | 60 min |
-| [21.3 MCP tool poisoning, rug pulls, shadowing](labs/mcp-tool-poisoning/LAB.md) | four attacks via malicious MCP servers; fix with allowlist, pinning, lint, scoping, cross-server flow checks | Advanced | 90 min |
+| [21.3 MCP tool poisoning, rug pulls, shadowing](labs/mcp-tool-poisoning/LAB.md) | five attacks via malicious MCP servers; fix with allowlist, approval + pinning, lint, scoping, provenance-based flow checks | Advanced | 90 min |
 | [21.4 Code-execution sandbox](labs/code-exec-sandbox/LAB.md) | steal files, env secrets and exfil over TCP from a code tool; build a layered sandbox | Advanced | 90 min |
 
 Run all: `bash scripts/test-labs.sh 21`.
