@@ -59,6 +59,8 @@ Objects with vtables (C++), callback structs, and reference-counted objects free
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 Exploit: `new\nfree\nalloc <hex &win>\ngreet\n`.

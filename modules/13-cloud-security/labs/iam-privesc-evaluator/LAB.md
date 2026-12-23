@@ -57,6 +57,8 @@ Any action that **writes a policy that applies to you**, or **lets a more privil
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>The four paths in the vulnerable account</summary>
 
 | # | Path | Why it works |

@@ -41,6 +41,8 @@ PKCE binds the code to a secret (<code>code_verifier</code>) that only the clien
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```python

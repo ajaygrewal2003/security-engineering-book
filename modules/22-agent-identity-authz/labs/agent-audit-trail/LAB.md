@@ -43,6 +43,8 @@ restricted store.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/audit.py`: `actor_chain()`, the richer `body`, `_mac()`, witness writes in `record()`,
 and the sequence/MAC/witness checks in `verify()`.
 </details>

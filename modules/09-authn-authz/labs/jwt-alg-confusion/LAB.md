@@ -36,6 +36,8 @@ The root bug is that one variable (<code>key</code>) is used for two algorithms 
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```python

@@ -45,6 +45,8 @@ The admin block must be valid as the *final* block after splicing, so it needs r
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 ```python

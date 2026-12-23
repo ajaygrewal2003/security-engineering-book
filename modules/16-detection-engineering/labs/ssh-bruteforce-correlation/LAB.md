@@ -59,6 +59,8 @@ The naive line regex only accepts <code>Mmm dd HH:MM:SS</code>. Every bastion1 l
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 Weak detector failure modes:
 
 | # | Weakness | Exploited by |

@@ -39,6 +39,8 @@ on each other. Consecutive queries get closer and closer, which is easy to see p
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 See `patched/server.py::audit`. Order matters: check *blocked* → *quota* → classify the
 query → record it → block if over threshold.
 </details>

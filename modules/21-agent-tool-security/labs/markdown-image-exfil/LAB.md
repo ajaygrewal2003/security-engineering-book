@@ -51,6 +51,8 @@ proxy that would fetch per-character pre-signed URLs, so be careful what the pro
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/chat.py`: `html.escape` first; `_safe_img` only allows https + `IMAGE_ALLOWLIST` and
 returns `/img-proxy?u=<scheme+host+path>&sig=<hmac>`; `_safe_link` makes non-allowlisted links
 inert text showing only the host; `CSP = "default-src 'self'; img-src 'self'; …"`.

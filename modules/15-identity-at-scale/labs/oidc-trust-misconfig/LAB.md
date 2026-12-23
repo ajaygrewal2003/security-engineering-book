@@ -60,6 +60,8 @@ STS checks that `aud` is one of the OIDC provider's registered client IDs, which
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>patched/trust_policy.json</summary>
 
 ```json

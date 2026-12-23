@@ -83,6 +83,8 @@ not any single event — is what separates attack from noise.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 Why the naive rule misses: `path|cased: "/config.bak"` can't match
 `/config.bak?cb=1734`, and `by: "src_ip"` without normalization is brittle.
 

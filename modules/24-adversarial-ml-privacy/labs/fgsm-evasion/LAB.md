@@ -42,6 +42,8 @@ linear model doesn't depend on x, only on `sign(w)`, so compute it once per epoc
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/model.py`: `x_adv = x − ε·s·sign(w)` with `s = ±1` by label, average the gradient over
 `(x, x_adv)`, and subtract `lr·λ·sign(w)` from the weights. Robust-feature share rises from
 ~0.09 to ~0.77.

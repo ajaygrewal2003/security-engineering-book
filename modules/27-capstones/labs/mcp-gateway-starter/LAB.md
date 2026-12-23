@@ -89,6 +89,8 @@ does) or anchor with `\A...\Z`. Note that `$` in Python matches before a trailin
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 See `patched/policy.json`. Its key decisions:

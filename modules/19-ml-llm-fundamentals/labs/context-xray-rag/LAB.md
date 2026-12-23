@@ -46,6 +46,8 @@ similarity doesn't care who owns the document.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 ```python
 def search(self, query, k=2, tenant=None):
     if tenant is None:

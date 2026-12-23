@@ -59,6 +59,8 @@ IMDS hands out a new session (new <code>ASIA…</code> key) every few hours. An 
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 Ground truth (also in `expected_findings.json`):
 
 | Finding | Value |

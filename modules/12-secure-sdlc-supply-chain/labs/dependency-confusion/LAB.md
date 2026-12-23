@@ -65,6 +65,8 @@ A lockfile records what you resolved *at lock time* (trust on first use). If the
 </details>
 
 ## Solution
+
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
 <details><summary>What each control stops</summary>
 
 | Attack | Scope → registry pinning | Frozen lockfile + integrity | Scripts off |

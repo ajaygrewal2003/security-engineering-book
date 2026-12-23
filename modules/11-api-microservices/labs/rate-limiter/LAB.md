@@ -46,6 +46,8 @@ Sliding log: at most <code>limit</code> in any window of length <code>window</co
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```python

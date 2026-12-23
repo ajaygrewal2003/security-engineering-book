@@ -36,6 +36,8 @@ Learn to run, and to write a plan that survives, the decisions that dominate rea
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 See `patched/runbook.md`. The capability-to-section map is:
 
 | Inject | Capabilities | Runbook § |

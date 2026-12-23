@@ -49,6 +49,8 @@ high-severity event.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/gateway.py`: `normalize`, `redact`/`reidentify`, `tool_call_allowed`, `filter_urls`,
 `leaks_canary`, `handle`, and fail-closed exception handling in `do_POST`.
 </details>

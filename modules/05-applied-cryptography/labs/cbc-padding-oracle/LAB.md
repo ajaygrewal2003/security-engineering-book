@@ -54,6 +54,8 @@ The signal can be an HTTP 500 vs 200, a different error message, a timing differ
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 See `exploit/attack.py`: `recover_block` finds each intermediate byte by forcing successive padding values `0x01, 0x02, ...`; plaintext is `intermediate XOR previous_block`.

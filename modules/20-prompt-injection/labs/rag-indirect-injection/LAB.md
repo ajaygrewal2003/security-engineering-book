@@ -60,6 +60,8 @@ into unescaped model output is an XSS bug waiting to happen.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/assistant.py`: `retrieve()` adds `trust`, `spotlight()` datamarks untrusted chunks,
 `answer()` returns `tainted` + `untrusted_sources`, and `render()` escapes, allowlists links
 and images, de-fangs everything else, and adds a provenance banner.

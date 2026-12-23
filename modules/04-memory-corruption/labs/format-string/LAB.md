@@ -57,6 +57,8 @@ echo 'AAAA %p %p %p %p %p %p %p %p' | /tmp/fmt     # watch the stack leak out
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 ```python

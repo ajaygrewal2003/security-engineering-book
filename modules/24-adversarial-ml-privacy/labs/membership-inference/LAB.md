@@ -44,6 +44,8 @@ For sparse logistic regression the per-example gradient is `(p − y)` on each a
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 See `patched/model.py::train`. Shared tokens get ~n clipped contributions per step, and a
 patient's unique tokens get one, which the noise (σ·C per coordinate) swamps. Weight decay
 pulls the rest toward zero.

@@ -33,6 +33,8 @@ bytes. Never re-serialize and verify the re-serialization.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 See `patched/verify.py`. The core:
 ```python
 if not any(_verify_sig(k, data, sig) for k in trusted_keys):   # pinned keys only

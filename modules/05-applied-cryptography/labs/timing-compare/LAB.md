@@ -43,6 +43,8 @@ Comparing different-length inputs can leak length, and comparing secret bytes di
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 See `exploit/attack.py`: pick the guess maximizing `compared` at each position. Patch: `hmac.compare_digest(candidate, secret)` and report a constant count.

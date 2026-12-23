@@ -50,6 +50,8 @@ The API server's RBAC escalation check refuses to let you create a (Cluster)Role
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Patch (patched/cluster.yaml)</summary>
 
 - `web` namespace: `pod-security.kubernetes.io/enforce: restricted`. Even a principal that *can* create pods can't create privileged, hostPath, hostPID or root pods.

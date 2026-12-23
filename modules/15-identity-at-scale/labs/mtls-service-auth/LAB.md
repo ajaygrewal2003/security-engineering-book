@@ -51,6 +51,8 @@ You don't run `openssl` by hand. **SPIRE** attests workloads (Kubernetes SA, nod
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>The crucial lines in patched/server.py</summary>
 
 ```python

@@ -50,6 +50,8 @@ That's why the patch opens the spool directory once and then uses `openat(dirfd,
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 ```c

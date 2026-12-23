@@ -35,6 +35,8 @@ A Python <code>threading.Lock</code> would also fix *this* lab, but it breaks as
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```python

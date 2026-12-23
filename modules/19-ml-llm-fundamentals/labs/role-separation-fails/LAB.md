@@ -52,6 +52,8 @@ it means a good model never even proposes the call.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 See `patched/agent.py`. The key method:
 ```python
 def _authorize(self, name, args, tainted):

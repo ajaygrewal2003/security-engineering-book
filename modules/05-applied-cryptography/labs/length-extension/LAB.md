@@ -53,6 +53,8 @@ HMAC nests two hashes: `H((K⊕opad) || H((K⊕ipad) || m))`. The value you can 
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 See `exploit/attack.py`. Key calls: `sha256.glue_padding(L+len(msg))`, `sha256.state_from_digest(tag)`, `sha256.sha256(suffix, state=state, prelen=L+len(msg)+len(glue))`.

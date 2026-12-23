@@ -70,6 +70,8 @@ session, no user, no expiry. Possession is authentication — that's the bug.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 ```bash
 # Step 1 — leak the token
 curl -s 'http://127.0.0.1:21010/config.bak'

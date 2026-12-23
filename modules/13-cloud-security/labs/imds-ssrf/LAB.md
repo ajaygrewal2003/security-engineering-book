@@ -53,6 +53,8 @@ Most SSRF bugs let the attacker control only the **URL** of a **GET**. IMDSv2 re
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Exploit chain</summary>
 
 ```bash

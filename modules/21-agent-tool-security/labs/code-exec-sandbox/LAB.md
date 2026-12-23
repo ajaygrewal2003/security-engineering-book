@@ -36,6 +36,8 @@ Coding agents run code. That's the job. The question is what that code can reach
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/agent.py` (`_limits`, scrubbed env, `-I`) + `patched/sandbox_boot.py` (`hook()`,
 plus a `socket.socket` monkeypatch as a belt-and-braces "no network" flag).
 </details>

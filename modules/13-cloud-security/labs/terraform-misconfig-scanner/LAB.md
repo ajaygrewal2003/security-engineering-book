@@ -47,6 +47,8 @@ A bucket policy is "public" unless every Allow statement restricts the principal
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>CI wiring (GitHub Actions)</summary>
 
 ```yaml

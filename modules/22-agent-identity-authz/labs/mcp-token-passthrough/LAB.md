@@ -51,6 +51,8 @@ That's the whole point of `aud`.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 See `patched/servers.py`: `MCP_RESOURCE`, the `aud` check in `Proxy.do_POST`,
 `exchange_for_upstream()`, and `ALLOWED_UPSTREAM_CLIENTS` in `Upstream.claims()`.
 </details>

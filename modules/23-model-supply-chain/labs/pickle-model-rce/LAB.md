@@ -47,6 +47,8 @@ suite plus an external audit (Trail of Bits, 2023).
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 See `patched/loader.py`. The key control is
 ```python
 class RestrictedUnpickler(pickle.Unpickler):

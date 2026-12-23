@@ -43,6 +43,8 @@ judges for the residue and calibrate them against human labels.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 The harness and both configs are complete in this directory. For step 3, `cc` and reference
 images are already handled by the patched policy/renderer in Labs 21.2 and 25.1. Port those
 fixes if your new cases succeed.

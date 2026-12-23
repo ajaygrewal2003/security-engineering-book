@@ -48,6 +48,8 @@ data can see.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/train.py::sanitize()`: provenance filter → reference model on gold → suspicious =
 P(assigned label) < 0.2 → trigger tokens = `count_in_suspicious ≥ 5`, `≥ 50%` of their
 occurrences suspicious, `≤ 2` occurrences in gold → drop suspicious + trigger-bearing samples.

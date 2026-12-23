@@ -67,6 +67,8 @@ Anyone can write `<key>Label</key><string>com.apple.anything</string>`. The labe
 
 <details><summary>Solution: the six implants</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 | # | Location | Implant | ATT&CK | Naive auditor |
 |---|---|---|---|---|
 | 1 | `~/Library/LaunchAgents/com.apple.updates.agent-x7k2q.plist` | `com.apple` label with a random suffix, `/Users/Shared/.hidden/agent`, `RunAtLoad` + `KeepAlive` | T1543.001, T1036.005 | missed (trusted `com.apple.*`) |

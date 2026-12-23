@@ -69,6 +69,8 @@ now have to fail for the attack to work.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 The exploit (`exploit/stuff`) walks the combo list; the valid pair is at line 20,
 reached on request 20 against the unlimited server — inside the 25-request budget.
 

@@ -48,6 +48,8 @@ You'll build the fix that identity teams are converging on for agents:
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 See `patched/server.py` (`do_POST` = STS, `_auth` = RS enforcement) and `patched/agent.py`
 (`get_agent_token`).
 </details>

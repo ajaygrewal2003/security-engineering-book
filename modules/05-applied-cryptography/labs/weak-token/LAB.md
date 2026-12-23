@@ -43,6 +43,8 @@ If the service leaks several tokens (or any MT outputs), you can recover the sta
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 Exploit: for `guess in range(T-300, T+300): random.Random(guess).getrandbits(128)` and compare. Patch: `secrets.token_hex(16)`.

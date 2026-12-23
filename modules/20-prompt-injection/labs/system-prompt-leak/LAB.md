@@ -43,6 +43,8 @@ the authenticated session.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/server.py`: the prompt says *call `apply_staff_discount`*, the tool handler checks
 `session["is_employee"]` (from SSO in real life), applies the code to the cart server-side, and
 returns only "applied"/"denied". The API key would live in the server's secret store and be

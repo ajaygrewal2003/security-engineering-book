@@ -61,6 +61,8 @@ A token stolen from a log is worth `TTL` seconds (minus how stale the log is). I
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>What changed</summary>
 
 | Property | Vulnerable | Patched |

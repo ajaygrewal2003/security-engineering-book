@@ -44,6 +44,8 @@ bash test.sh
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>See patched/webhook.py. The equivalent policy in the real engines:</summary>
 
 **Built-in (preferred baseline):** label the namespace.

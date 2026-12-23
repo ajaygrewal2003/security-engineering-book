@@ -49,6 +49,8 @@ gcc -O0 -o /tmp/listdir-patched patched/listdir.c
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 ```c

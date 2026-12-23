@@ -75,6 +75,8 @@ No, and the tool deliberately has no such control. Filters are probabilistic. Th
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the design changes</summary>
 
 | Flow / element | v1 (bad) | v2 (fixed) | Threat closed |

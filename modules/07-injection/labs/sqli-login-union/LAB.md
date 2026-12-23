@@ -39,6 +39,8 @@ The page shows "Teapot" when your condition is true and nothing when it is false
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```text

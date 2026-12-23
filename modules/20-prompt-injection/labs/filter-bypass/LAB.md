@@ -42,6 +42,8 @@ answer is "data leaves the company", the filter is load-bearing, and it can't be
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/agent.py`: `normalize()` + `injection_filter()` (kept as a signal), `tainted = True`
 for web content, and `egress_allowed()`:
 ```python

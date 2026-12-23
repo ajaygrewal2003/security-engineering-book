@@ -31,6 +31,8 @@ Stored XSS executes in the origin of the site for whoever views the page, includ
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 Payloads (see `exploit/exploit.py`):

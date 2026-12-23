@@ -31,6 +31,7 @@ Style rules:
 
 ```
 LAB.md          # Goal · Setup · Steps · Hints (in <details>) · Solution (in <details>) · Why the patch works · Detection idea · Stretch goals
+SOLUTION.md     # full step-by-step walkthrough for anyone who is stuck (template below)
 vulnerable/     # the intentionally vulnerable code
 patched/        # the fixed code (same interface)
 exploit/        # exploit script(s)
@@ -43,6 +44,29 @@ Rules for runnable labs:
 - Exploits print `EXPLOIT SUCCEEDED` or `EXPLOIT FAILED` and exit 0 / 1 respectively.
 - AI labs use `shared/llm.py` (a pluggable client: deterministic `MockLLM` by default; `LLM_PROVIDER=ollama|anthropic|openai` for real models). Tests always run against the mock.
 - Labs that need things we can't run offline (real cloud accounts, Kubernetes clusters) provide a local simulation for `test.sh` and document the real-environment version in LAB.md.
+
+## Solution walkthrough — `labs/<lab-name>/SOLUTION.md`
+
+Every lab has a separate, fully detailed solution. LAB.md stays the "try it yourself" guide; SOLUTION.md is the complete answer, so a confused learner can follow it start to finish. Template:
+
+```
+# Solution — Lab NN.x <title>
+> Spoiler warning · "try the LAB.md hints first" · time to follow along · where to run it (dir, environment)
+
+## 1. The bug in one paragraph          what's wrong, which file/line(s) in vulnerable/, why it's exploitable
+## 2. Background you need               short refresher + link to the module README section
+## 3. Step-by-step walkthrough          numbered steps; each = exact command → REAL output (captured by
+                                        running it; long output trimmed with ...) → what it means →
+                                        what's happening under the hood (ASCII diagram where useful)
+## 4. The exploit, explained line by line   key lines of exploit/ quoted and annotated
+## 5. The fix, explained                     vulnerable vs patched (diff or side by side), why each change
+                                             closes the hole, what it still does NOT cover
+## 6. Verify                                 run test.sh; real expected output
+## 7. If you're stuck / common mistakes      table: symptom → cause → fix (4–8 rows)
+## 8. Check your understanding               3–5 questions with answers in <details>
+```
+
+Rules: outputs must be real (run the commands), never invented. A SOLUTION.md never changes lab behaviour.
 
 ## Project — `modules/NN-name/project.md`
 A portfolio-grade build: problem statement, requirements, architecture sketch, milestones, "what a great version looks like", and how to talk about it in an interview.

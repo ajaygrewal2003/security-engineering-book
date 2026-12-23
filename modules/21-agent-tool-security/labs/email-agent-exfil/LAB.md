@@ -42,6 +42,8 @@ destinations *you* control, and treat everything else as external.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 See `patched/agent.py`: `labels_for_result()`, `destination()`, `PolicyEngine.RULES`, and
 `ctx_labels |= labels_for_result(...)` after each executed call. Note the policy runs
 **before** execution, and that blocked calls return a `BLOCKED` observation to the model,

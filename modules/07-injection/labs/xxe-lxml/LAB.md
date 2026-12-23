@@ -35,6 +35,8 @@ Entities are a macro system defined in the DOCTYPE. <code>SYSTEM "uri"</code> me
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```xml

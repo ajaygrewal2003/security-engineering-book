@@ -32,6 +32,8 @@ Template engines usually expose a few globals (<code>range</code>, <code>cycler<
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```

@@ -44,6 +44,8 @@ Limits that apply "per operation" are multiplied by the number of operations in 
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```python

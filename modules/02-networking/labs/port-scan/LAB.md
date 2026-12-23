@@ -46,6 +46,8 @@ A scan is I/O bound. A thread pool of 64-256 workers is plenty for localhost. Re
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 ```

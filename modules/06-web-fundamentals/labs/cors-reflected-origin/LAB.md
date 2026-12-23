@@ -41,6 +41,8 @@ Naive fixes such as `origin.endswith("bank.example")` or `origin.startswith("htt
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 Exploit core (see `exploit/exploit.py`):

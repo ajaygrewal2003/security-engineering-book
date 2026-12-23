@@ -40,6 +40,7 @@ Every module pairs deep mechanics with **runnable labs**. You exploit a vulnerab
    answer interview Qs ◄── write detection ◄── patch it, run test.sh until green
    ```
    Try every exploit **before** you open the solution. The struggle is where the learning happens.
+   Every lab also has a **`SOLUTION.md`**: a full step-by-step walkthrough with real command output, the exploit explained line by line, the fix explained, and a troubleshooting table. Use it when you're stuck or to check your work.
 4. **Build the module project.** Each `project.md` is sized for a portfolio or GitHub repo you can talk through in an interview.
 5. **Check yourself:** `make test-labs` runs every lab's automated vulnerable-versus-patched check. `make test-labs M=07` runs a single module.
 

@@ -91,6 +91,8 @@ to find a bug.
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Exploits</summary>
 
 ```

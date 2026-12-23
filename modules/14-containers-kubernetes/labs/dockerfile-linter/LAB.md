@@ -54,6 +54,8 @@ Without a shell, package manager or coreutils, an RCE has no `sh`, `curl` or `ap
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Key changes</summary>
 
 ```dockerfile

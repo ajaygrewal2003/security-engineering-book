@@ -25,6 +25,8 @@ Framework equivalents of the bug: Rails <code>User.new(params[:user])</code> wit
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```python

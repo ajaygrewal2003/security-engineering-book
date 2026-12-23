@@ -64,6 +64,8 @@ Instead of poisoning `bank.test` itself (cached after one attempt, so one try pe
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 ```

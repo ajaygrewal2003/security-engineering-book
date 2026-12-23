@@ -61,6 +61,8 @@ A sequence rule is only as good as its <b>join key</b>. <code>arn:aws:iam::11112
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 Why each sequence is missed by the naive rule:
 
 | Seq | Evasion in the telemetry | Naive rule assumption that breaks |

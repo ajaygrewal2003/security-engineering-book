@@ -35,6 +35,8 @@ The attacker can't read the response (SOP), but CSRF doesn't need to. The side e
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 Attacker page:

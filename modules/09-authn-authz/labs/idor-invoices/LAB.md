@@ -27,6 +27,8 @@ For each object a handler loads, ask: "<em>which</em> subject is allowed to perf
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```python

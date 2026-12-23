@@ -47,6 +47,8 @@ Both can start other programs (`:!sh` in vim, `-exec` in find), and those progra
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the hardening diff</summary>
 
 | Planted issue | Fix |

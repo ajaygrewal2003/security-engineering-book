@@ -24,6 +24,8 @@ python3 -c "import base64,pickle,pickletools; pickletools.dis(base64.urlsafe_b64
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 ```python

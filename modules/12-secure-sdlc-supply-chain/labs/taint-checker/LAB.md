@@ -55,6 +55,8 @@ bash test.sh
 </details>
 
 ## Solution
+
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
 <details><summary>Reference implementation walk-through</summary>
 
 `exploit/taint_check.py`:

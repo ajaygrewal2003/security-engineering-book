@@ -62,6 +62,8 @@ Two things: it sends SNI (so the server can pick the right cert), and, when `che
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 Vulnerable:

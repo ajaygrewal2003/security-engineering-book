@@ -48,6 +48,8 @@ Content heuristics alone are noisy because users edit <code>.bashrc</code>. Comb
 
 <details><summary>Solution: the eight implants</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 | # | Location | Implant | ATT&CK | Weak hunter |
 |---|---|---|---|---|
 | 1 | `/var/spool/cron/crontabs/www-data` | `curl … \| sh` every 10 min | T1053.003 | **found** |

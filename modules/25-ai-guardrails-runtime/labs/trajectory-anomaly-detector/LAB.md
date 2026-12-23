@@ -51,6 +51,8 @@ and allow those exactly. The look-alike domain isn't in the set.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/detector.py`. Note the detector is **explainable**: each alert names the rule and the
 evidence, which is what an on-call engineer needs at 3 a.m.
 </details>

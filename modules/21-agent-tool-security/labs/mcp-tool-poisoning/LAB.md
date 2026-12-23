@@ -56,6 +56,8 @@ and that's why it's *one* layer, alongside path scoping, allowlists and pinning.
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `patched/host.py`: `ALLOWLIST`, `definition_hash()`, `pins` (TOFU), `lint()` (signal only), and
 `_authorize()` (path scope + cross-server flow).
 </details>

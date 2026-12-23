@@ -64,6 +64,8 @@ Workflows use a small subset: block mappings, block sequences, `- key: value` it
 </details>
 
 ## Solution
+
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
 <details><summary>Patched triage.yml (key lines)</summary>
 
 ```yaml

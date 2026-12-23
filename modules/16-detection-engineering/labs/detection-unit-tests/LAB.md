@@ -53,6 +53,8 @@ python3 patched/ci.py --live rules_live --proposed pr --tests tests --deploy-to 
 
 <details><summary>Solution</summary>
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 `good_pr/llm_agent_secret_read.json`:
 
 ```json

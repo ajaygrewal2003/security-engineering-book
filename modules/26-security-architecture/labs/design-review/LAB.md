@@ -99,6 +99,8 @@ a shared JWT secret = forge staff sessions. Severity is about the chain, not the
 
 ## Solution
 
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>The 19 flaws (summary; full detail in reference/answer_key.json)</summary>
 
 | # | Sev | Flaw |

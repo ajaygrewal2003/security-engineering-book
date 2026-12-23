@@ -24,6 +24,8 @@ curl -s "localhost:19104/download?file=../secret/flag.txt"       # why 404?
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 Payloads: `....//secret/flag.txt`, `..././secret/flag.txt`, the absolute path of the flag, `/etc/passwd`.

@@ -51,6 +51,8 @@ The resolver, not your code, decides what <code>127.1</code> means. Any check on
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 Payloads: `http://127.1:19102/...`, `http://2130706433:19102/...`, `http://0x7f000001:19102/...`, `http://attacker.lab:19103/r`, `http://partner.lab:19102/...`.

