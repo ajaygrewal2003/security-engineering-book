@@ -43,6 +43,7 @@ Every module pairs deep mechanics with **runnable labs**. You exploit a vulnerab
    Every lab also has a **`SOLUTION.md`**: a full step-by-step walkthrough with real command output, the exploit explained line by line, the fix explained, and a troubleshooting table. Use it when you're stuck or to check your work.
 4. **Build the module project.** Each `project.md` is sized for a portfolio or GitHub repo you can talk through in an interview.
 5. **Check yourself:** `make test-labs` runs every lab's automated vulnerable-versus-patched check. `make test-labs M=07` runs a single module.
+6. **Review with the cheat sheets:** [`cheatsheets/`](cheatsheets/README.md) has plain-English notes for each module: every key idea, number, command and lab answer in one place, for revising without rereading the whole chapter.
 
 ## Table of contents
 
@@ -98,6 +99,7 @@ Every module pairs deep mechanics with **runnable labs**. You exploit a vulnerab
 | 27 | [Capstones](modules/27-capstones/README.md) | Ship three portfolio-defining projects |
 
 ### Appendices
+- [Cheat sheets: plain-English notes for each module](cheatsheets/README.md)
 - [Roadmap: week-by-week schedule](appendix/roadmap.md)
 - [Interview preparation: AppSec, ProdSec, AI Security](appendix/interview-prep.md)
 - [AI security startup gaps & wedges](appendix/startup-gaps.md)
