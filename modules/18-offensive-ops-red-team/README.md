@@ -48,7 +48,7 @@
   privilege escalation happen in modern estates.
 - Module 16 (detection engineering) and 17 (incident response) — the blue side
   this module is in dialogue with. Lab 18c reuses the Module 16 engine.
-- Python 3.10+ for the labs (stdlib only). A safe lab network or a single host;
+- Python 3.9+ for the labs (stdlib only). A safe lab network or a single host;
   **never** point any of this at systems you don't own or aren't authorized to
   test.
 
@@ -73,7 +73,7 @@ is actually done, and it's what detection engineers organize around.
   │ 2 Weaponize     build the lure/payload       │ ── (concept only; not covered operationally)
   │ 3 Deliver       email, web, USB, supply chain │ ── §4  initial-access categories
   │ 4 Exploit       run it on the target          │ ── §4  + labs 18a/18b
-  │ 5 Install       persistence                   │ ── §5  (and Module 17 hunts it)
+  │ 5 Install       persistence                   │ ── (concept only; Module 17 hunts it)
   │ 6 C2            remote control                 │ ── §7  egress monitoring
   │ 7 Act on Obj.   exfiltrate, encrypt, pivot     │ ── §5  lateral movement, §6 AD
   └────────────────────────────────────────────┘
@@ -310,7 +310,8 @@ per-account lockout). **T1110, Brute Force.**
 - **Primary control:** **MFA**, ideally phishing-resistant (WebAuthn/passkeys).
   A stolen or guessed password alone stops being a credential.
 - **Then:** breached-password screening (NIST 800-63B), per-IP throttling with
-  backoff, and risk-based step-up. Lab 18b builds exactly these.
+  backoff, and risk-based step-up. Lab 18b builds the screening and backoff
+  (step-up is out of scope there).
 - **Detect:** failed-login spikes, high distinct-username-per-source counts,
   impossible-travel successes, and a success right after a failure burst.
 

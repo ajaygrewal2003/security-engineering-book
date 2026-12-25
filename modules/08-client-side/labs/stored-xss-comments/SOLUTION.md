@@ -116,7 +116,7 @@ One payload per context/technique, each tagged with a random marker `m` so the c
 
 The verdict comes from `html_exec_check.analyse`, which:
 1. tokenises the page and records sinks whose value contains `m`: `<script>` bodies (`inline-script`), `on*` handlers (`event-handler`), `javascript:` URLs, `srcdoc`;
-2. runs `csp_allows()` on each, approximating CSP3: a `<script>` needs a matching nonce or `'unsafe-inline'` with no nonce/hash in the policy; event handlers and `javascript:` URLs can never carry a nonce, so they need `'unsafe-inline'`/`'unsafe-hashes'`.
+2. runs `csp_allows()` on each, approximating CSP3: a `<script>` needs a matching nonce or `'unsafe-inline'` with no nonce/hash in the policy; event handlers and `javascript:` URLs can never carry a nonce, so they need `'unsafe-inline'`, or `'unsafe-hashes'` plus a hash of that exact handler.
 
 ```python
 if any(r["executes"] for r in results):
@@ -170,13 +170,13 @@ python3 patched/server.py 19081 &
 curl -s -X POST localhost:19081/comment --data-urlencode 'author=eve' --data-urlencode "text=<script>alert(1)</script>" -o /dev/null
 curl -s localhost:19081/ | grep eve
 curl -s -X POST localhost:19081/comment --data-urlencode 'author=" onmouseover="alert(1)" x="' --data-urlencode 'text=hi' -o /dev/null
-curl -s localhost:19081/ | grep onmouseover   # prints nothing
+curl -s localhost:19081/ | grep 'onmouseover="'   # prints nothing: no live attribute
 kill %1
 ```
 ```
 <li><span class="author" title="eve">eve</span><p class="text">&lt;script&gt;alert(1)&lt;/script&gt;</p></li>
 ```
-The `<script>` is now the literal text `&lt;script&gt;...`, and the attribute breakout produced `title="&quot; onmouseover=&quot;..."` (one attribute, all quotes encoded), so `grep onmouseover` finds no handler.
+The `<script>` is now the literal text `&lt;script&gt;...`, and the attribute breakout produced `title="&quot; onmouseover=&quot;..."` (one attribute, all quotes encoded), so `grep 'onmouseover="'` finds no handler. (A plain `grep onmouseover` still prints the line, because the word is there as harmless text; what's gone is the *attribute*.)
 
 **Proof the CSP alone would block even unescaped payloads** (LAB.md Step 4), using the checker directly:
 ```bash

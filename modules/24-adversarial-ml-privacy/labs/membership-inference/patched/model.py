@@ -7,8 +7,8 @@ Per step (full batch here, for simplicity):
   3. sum + Gaussian noise N(0, (sigma*C)^2) on EVERY coordinate, then / n
   4. step, with weight decay (L2)
 Shared signal (symptom tokens) gets n clipped contributions per step and survives
-the noise. A record's unique tokens get ONE contribution and drown in it. That's
-exactly the asymmetry we want: learn the population, forget the person.
+the noise. A record's unique tokens get ONE contribution, which may drown in it
+(that depends on sigma AND the step count; see below). Learn the population, not the person.
 Privacy accounting: (epsilon, delta) depends on sigma, the sampling rate and the
 number of steps, and must be computed with an accountant (Opacus / TF-Privacy RDP
 or PRV). This lab doesn't compute it. See LAB.md.

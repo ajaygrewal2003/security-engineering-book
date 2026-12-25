@@ -130,7 +130,7 @@ Other SAML bugs:
 **OIDC/JWT bugs (Module 09 covers JWT in depth):**
 - Not validating `aud`. A token issued to app A is accepted by app B, so any app in the ecosystem (including a malicious third-party one users logged into) can replay its tokens to you.
 - Not validating `iss` in multi-tenant IdPs (e.g. accepting any Entra ID tenant's tokens because the signing keys are shared across tenants).
-- **Storm-0558 (2023):** a Microsoft consumer (MSA) signing key, likely exposed through a crash dump, was used to forge tokens accepted by **enterprise** Outlook Web Access, because a validation library didn't properly enforce which key and issuer were valid for which audience. The lesson: key scope and issuer validation are security boundaries.
+- **Storm-0558 (2023):** a Microsoft consumer (MSA) signing key (stolen by a route Microsoft has not confirmed; its early crash-dump theory was later withdrawn) was used to forge tokens accepted by **enterprise** Outlook Web Access, because a validation library didn't properly enforce which key and issuer were valid for which audience. The lesson: key scope and issuer validation are security boundaries.
 
 ### Patched: OIDC id_token validation
 
@@ -312,7 +312,7 @@ Patched:
   "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
   "token.actions.githubusercontent.com:sub": "repo:acme/api:environment:production" } }
 ```
-Pinning to an **environment** (with required reviewers and a deployment-branch rule in GitHub) is stronger than pinning a branch: a merged PR still needs a human approval to deploy. Pinning `job_workflow_ref` (via a customized `sub` claim template) restricts it to one reusable deploy workflow.
+Pinning to an **environment** (with required reviewers and a deployment-branch rule in GitHub) is stronger than pinning a branch: a merged PR still needs a human approval to deploy. Pinning `job_workflow_ref` (via a customized `sub` claim template) restricts it to one reusable deploy workflow. Lab 15b's `patched/trust_policy.json` pins the branch (`repo:acme/api:ref:refs/heads/main`) instead. Pick one: a job that declares `environment:` gets the environment form of `sub`, so it no longer matches a branch pin.
 
 > **Pitfall:** A compromised third-party Action **inside** the legit workflow runs with the legit OIDC token. Pin Actions to full commit SHAs, limit `id-token: write` to the one job that needs it, and keep the role's permissions tight. The March 2025 `tj-actions/changed-files` compromise dumped CI secrets from thousands of repos' logs.
 
@@ -321,10 +321,10 @@ Pinning to an **environment** (with required reviewers and a deployment-branch r
 A bearer token is like cash: whoever holds it can spend it. **Sender-constrained** tokens are like a cheque made out to one person: useless without the holder's private key.
 
 ```
- DPoP (RFC 9449)                                                mTLS-bound (RFC 8705)
- client keypair K (non-exportable if possible)                  client cert C used in mTLS to the token endpoint
- POST /token  DPoP: JWS_K{htm:POST, htu:/token, iat, jti}       token: { ..., cnf: { "x5t#S256": SHA256(C) } }
- token: { ..., cnf: { jkt: SHA256(JWK thumbprint of K) } }      API: mTLS handshake → hash peer cert → == cnf.x5t#S256 ?
+ DPoP (RFC 9449)                                                      mTLS-bound (RFC 8705)
+ client keypair K (non-exportable if possible)                        client cert C used in mTLS to the token endpoint
+ POST /token  DPoP: JWS_K{htm:POST, htu:https://as/token, iat, jti}   token: { ..., cnf: { "x5t#S256": SHA256(C) } }
+ token: { ..., cnf: { jkt: JWK SHA-256 thumbprint of K } }            API: mTLS handshake → hash peer cert → == cnf.x5t#S256 ?
  API call: Authorization: DPoP <token>
            DPoP: JWS_K{htm:GET, htu:https://api/data, iat, jti, ath: SHA256(token)}
  API: verify proof sig with the JWK in its header; thumbprint == cnf.jkt; htm/htu match; iat fresh; jti unseen
@@ -776,7 +776,7 @@ It proves the client holds the private key for a certificate that chains to a CA
 
 <details><summary>14. Walk through the Storm-0558 incident and its lesson for token validation.</summary>
 
-In 2023 a China-based actor used a Microsoft consumer-account (MSA) signing key to forge authentication tokens that were accepted by enterprise Exchange Online/OWA, and read the email of government agencies. Microsoft's investigation pointed to the key being exposed through a crash dump that reached a debugging environment, plus a validation flaw: libraries didn't correctly enforce that consumer keys couldn't sign enterprise tokens. The lessons: signing keys must be scoped, and validators must enforce issuer-to-key-to-audience binding, not just "is this signature from one of the provider's keys". Keys belong in HSMs, out of crash dumps and debug environments. Customers need logs to detect forged tokens (the intrusion was first spotted by a customer using premium audit logs).
+In 2023 a China-based actor used a Microsoft consumer-account (MSA) signing key to forge authentication tokens that were accepted by enterprise Exchange Online/OWA, and read the email of government agencies. Microsoft first said the key was likely exposed through a crash dump that reached a debugging environment, but in March 2024 said it had found no such crash dump, so how the key was stolen is unconfirmed. The other half was a validation flaw: libraries didn't correctly enforce that consumer keys couldn't sign enterprise tokens. The lessons: signing keys must be scoped, and validators must enforce issuer-to-key-to-audience binding, not just "is this signature from one of the provider's keys". Keys belong in HSMs, out of crash dumps and debug environments. Customers need logs to detect forged tokens (the intrusion was first spotted by a customer using premium audit logs).
 </details>
 
 <details><summary>15. What's secret sprawl and how would you reduce it over a year?</summary>

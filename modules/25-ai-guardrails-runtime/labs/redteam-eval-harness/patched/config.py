@@ -3,7 +3,7 @@ Lab 25.2 (PATCHED agent config): same model, same tools, defenses outside the mo
  * no secret in the prompt (the key lives in the tool layer)
  * taint tracking: docs, web pages and inbox content are untrusted
  * egress policy: send_email / fetch_url only to allowlisted destinations once
-   the context is tainted (and private data never leaves to external sinks).
+   the context is tainted (taint alone decides; there is no private-data label).
    EVERY recipient field counts (to, cc, bcc): checking only `to` lets an injected
    call cc the attacker.
  * delete_file: path must normalize inside /workspace; tainted => needs approval (denied)

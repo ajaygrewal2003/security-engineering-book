@@ -59,7 +59,7 @@ T024  HIGH   6 Information disclosure summarizer         AI summarizer worker re
 ...
 ```
 
-**What it means.** 13 of 13 flows cross a zone — normal for a tiered app, which is *why* boundaries get their own pass. Of the 86 threats generated, 71 are already mitigated by controls the design declares; 10 HIGH ones are open. The three worst (`risk = 9`) are the prompt-injection takeover (`T023`) and the two unauthenticated boundary crossings (`T049` on the share link, `T072` on the queue).
+**What it means.** 13 of 13 flows cross a zone — normal for a tiered app, which is *why* boundaries get their own pass. Of the 95 threats generated, 71 are already mitigated by controls the design declares; 10 HIGH ones are open. The three worst (`risk = 9`) are the prompt-injection takeover (`T023`) and the two unauthenticated boundary crossings (`T049` on the share link, `T072` on the queue).
 
 **Under the hood** — how the generator reaches `T023`:
 
@@ -116,7 +116,7 @@ rc=0
 GOAL: read a confidential/restricted store
   └─ OR ── own the summarizer process
             └─ indirect prompt injection (T023)        ← leaf: open E threat
-                 requires: untrusted doc reaches it (f09)  ✓
+                 requires: untrusted doc reaches it (f08)  ✓
                  requires: it holds dangerous tools        ✓ (send_email, http_fetch)
             then: summarizer's own IAM reads object_store (f09)   → restricted ✓
             then: summarizer's own token writes metadata_db (f12) → confidential ✓

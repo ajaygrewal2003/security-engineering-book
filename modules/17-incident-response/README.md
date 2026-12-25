@@ -326,10 +326,10 @@ Look for: listeners on odd ports, established connections to rare destinations, 
 ### 8.3 Users, auth and history
 
 ```bash
-cat /etc/passwd | awk -F: '$3==0'            # UID-0 accounts other than root
+cat /etc/passwd | awk -F: '$3==0'            # UID-0 accounts (anything besides root is bad)
 getent group sudo wheel; ls -la /etc/sudoers.d/
 last -Faiw; lastb | head; journalctl -u ssh --since "-7d"
-ls -la ~*/.bash_history /root/.bash_history  # size 0 or a symlink to /dev/null = cleared
+ls -la /home/*/.bash_history /root/.bash_history  # size 0 or a symlink to /dev/null = cleared
 ```
 
 ### 8.4 Persistence locations (lab 17a)
@@ -377,7 +377,7 @@ def ssh_keys(self):            # compare FINGERPRINTS of key blobs, never commen
 - **Identity is the perimeter.** Most cloud incidents are stolen credentials (leaked access keys, SSRF to IMDS, compromised CI secrets, phished SSO), not exploits.
 - **The control plane is logged** (CloudTrail, GCP Cloud Audit Logs, Azure Activity Log), so you often have a better record than on-prem, *if* data events and all regions are covered.
 - **Evidence is API-accessible:** snapshots, memory via SSM, flow logs. Containment is also API-driven and fast.
-- **Credentials are layered:** long-term keys (`AKIA…`), temporary STS sessions (`ASIA…`, valid up to 12–36 h), console sessions, SSO sessions, OIDC federation. Deleting a user's key doesn't kill STS sessions already issued.
+- **Credentials are layered:** long-term keys (`AKIA…`), temporary STS sessions (`ASIA…`, up to 12 h from AssumeRole, 36 h from GetSessionToken), console sessions, SSO sessions, OIDC federation. Deleting a user's key doesn't kill STS sessions already issued.
 
 ### 9.2 Investigating with CloudTrail (lab 17b)
 

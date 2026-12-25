@@ -9,7 +9,7 @@
 
 ## 1. The bug in one paragraph
 
-`vulnerable/app.py` is a normal-looking notes service with three bugs, each a decision one engineer got wrong by hand. **SQLi** (line ~119): `/search` builds `f"... WHERE owner_id = {user['id']} AND title LIKE '%{q}%'"`, so a `'` in `q` escapes the string literal and the attacker writes SQL. **Stored XSS** (line ~139): `/notes/<id>` renders `NOTE_PAGE.format(title=..., body=...)` and `str.format` does no HTML escaping. **IDOR** (same handler): the note is fetched by ID and returned without checking `row[1] == user["id"]`. The *lesson* is that you don't fix these by patching three lines; you give engineers a library (`patched/saferoad.py`) where the unsafe version can't be written, and a lint (`guard/no_raw_sql.py`) that makes leaving the road visible.
+`vulnerable/app.py` is a normal-looking notes service with three bugs, each a decision one engineer got wrong by hand. **SQLi** (line ~119): `/search` builds `f"... WHERE owner_id = {user['id']} AND title LIKE '%{q}%'"`, so a `'` in `q` escapes the string literal and the attacker writes SQL. **Stored XSS** (line ~137): `/notes/<id>` renders `NOTE_PAGE.format(title=..., body=...)` and `str.format` does no HTML escaping. **IDOR** (same handler): the note is fetched by ID and returned without checking `row[1] == user["id"]`. The *lesson* is that you don't fix these by patching three lines; you give engineers a library (`patched/saferoad.py`) where the unsafe version can't be written, and a lint (`guard/no_raw_sql.py`) that makes leaving the road visible.
 
 ## 2. Background you need
 

@@ -58,7 +58,7 @@ When your code calls `send(b"GET / ...")`, each layer wraps the payload in its o
    EtherType    checksum    window
 ```
 
-The security lesson is in the picture: **TLS protects the payload, not the headers.** Everything outside it (MACs, IPs, ports, TCP flags, packet sizes, timing, and in TLS ≤1.2 also the server certificate and SNI) is visible and, unless something else protects it, forgeable.
+The security lesson is in the picture: **TLS protects the payload, not the headers.** Everything outside it (MACs, IPs, ports, TCP flags, packet sizes, timing, the SNI (the site name, in every TLS version unless ECH is used), and in TLS ≤1.2 also the server certificate) is visible and, unless something else protects it, forgeable.
 
 ### 1.3 The trust assumptions of the old protocols
 

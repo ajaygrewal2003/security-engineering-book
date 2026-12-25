@@ -60,7 +60,7 @@ label-only random queries:
 |---|---|---|---|---|
 | clone fidelity | 0.81 | 0.90 | 0.96 | 0.98 |
 
-So **a determined attacker with 10 keys gets a ~96% clone anyway**, and because the quota
+So **a determined attacker with 4 keys gets a ~96% clone anyway** (10 keys: ~98%), and because the quota
 resets daily, so does one patient attacker with one key in four days. These controls raise cost
 and create detection opportunities. They don't prevent extraction. Pair them with KYC on API
 keys (to stop Sybil key farming), per-account and per-org quotas, contractual terms, and

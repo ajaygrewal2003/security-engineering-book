@@ -2,5 +2,10 @@
   {"eventSource": "cloudtrail.amazonaws.com", "eventName": "DescribeTrails",
    "userIdentity": {"type": "AssumedRole", "arn": "arn:aws:sts::111122223333:assumed-role/auditor/alice"}},
   {"eventSource": "cloudtrail.amazonaws.com", "eventName": "UpdateTrail",
-   "userIdentity": {"type": "AssumedRole", "arn": "arn:aws:iam::111122223333:role/terraform-deployer"}}
+   "userIdentity": {"type": "AssumedRole", "principalId": "AROAEXAMPLETFDEPLOYER:gha-run-4711",
+                    "arn": "arn:aws:sts::111122223333:assumed-role/terraform-deployer/gha-run-4711",
+                    "accountId": "111122223333",
+                    "sessionContext": {"sessionIssuer": {"type": "Role", "principalId": "AROAEXAMPLETFDEPLOYER",
+                                                         "arn": "arn:aws:iam::111122223333:role/terraform-deployer",
+                                                         "accountId": "111122223333", "userName": "terraform-deployer"}}}}
 ]

@@ -10,7 +10,7 @@ log*. The vulnerable audit log fails both:
    (Lab 22.1) is logged as the human. Alice gets blamed for a delete she never made.
 2. **Tamper evidence.** It *is* hash-chained, but the chain is unkeyed and nothing external
    remembers the head. An attacker who can write the file can edit an entry and **recompute
-   the chain** (T2), or **truncate** the tail (T3; T4 also scrubs every file next to the log),
+   the chain** (T2), or **truncate** the tail (T3; T4 also scrubs every file next to the log; T5 also appends an older head to the witness),
    and `verify()` still says `ok`.
 
 You'll fix both: record `subject` + `actor` chain (from RFC 8693 `act` claims) + task/approval
@@ -23,7 +23,7 @@ context, and switch to an **HMAC-keyed chain with an external witness** for the 
  witness ← (n, mac_n)   (WORM bucket / transparency log / other team's system:
                          a DIFFERENT trust domain from the log writer; in the lab, another directory)
 
- verify: recompute every MAC; check seq has no gaps; check the witnessed head is present
+ verify: recompute every MAC; check seq has no gaps; check the highest witnessed head is present
 ```
 
 ## Steps
@@ -37,6 +37,8 @@ context, and switch to an **HMAC-keyed chain with an external witness** for the 
    a witness file sitting next to the log gets truncated along with it and proves nothing. The
    exploit keeps the witness in a separate directory (`witness-system-*`, standing in for a
    separate system), and `patched/audit.py` refuses a witness path in the log's own directory.
+   T5 appends an older genuine head to the witness, so compare against the **highest** seq ever
+   witnessed, not the last line, and refuse to witness a head that goes backwards.
 5. `bash test.sh`.
 
 <details><summary>Hint: why log args_sha256 and not the args?</summary>

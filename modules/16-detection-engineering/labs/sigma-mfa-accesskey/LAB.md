@@ -15,7 +15,7 @@
 
 ## Goal
 
-1. Read `patched/engine.py`, a ~350-line Sigma-like engine: field modifiers (`contains`, `startswith`, `endswith`, `re`, `all`, `cased`, `urldecode`, `lower`, `strip`, `exists`), a condition grammar (`and`/`or`/`not`/`1 of sel*`), and **sequence** rules joined on a key within a time window.
+1. Read `patched/engine.py`, a ~400-line Sigma-like engine: field modifiers (`contains`, `startswith`, `endswith`, `re`, `all`, `cased`, `urldecode`, `lower`, `strip`, `exists`), a condition grammar (`and`/`or`/`not`/`1 of sel*`), and **sequence** rules joined on a key within a time window.
 2. Work out why the naive rule in `vulnerable/rules/` misses an account takeover that is plainly in the logs.
 3. Write a rule that catches it without paging on the 19 benign events.
 

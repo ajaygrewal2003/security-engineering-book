@@ -249,8 +249,9 @@ def show_note(ctx, note_id):
 - `HtmlTemplate` escapes every value unless it's `Markup`, and `html_response` only accepts `Markup`.
 - `Router.add` raises if a handler has no `_authz` attribute, so forgetting authz crashes at startup.
   Policies are deny-by-default and fail closed on exceptions.
-- **Not covered:** wrong policy logic, non-HTML-body contexts (JS, URL, CSS), `Markup()` misuse, business
-  logic, and anyone who imports `sqlite3` directly. That's why the lab ships `guard/no_raw_sql.py`.
+- **Not covered:** wrong policy logic, contexts beyond HTML body and quoted attributes (JS, URL, CSS),
+  `Markup()` misuse, business logic, and anyone who imports `sqlite3` directly. That's why the lab ships
+  `guard/no_raw_sql.py`.
 
 ### 3.7 How to detect drift in production
 
@@ -449,8 +450,8 @@ CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H   = 9.8 Critical
 ```
 
 CVSS v4.0 (2023) splits out Attack Requirements, renames impacts to "vulnerable system" and "subsequent
-system" (replacing Scope), and adds threat (exploit maturity) and environmental groups to the standard
-naming (CVSS-B, CVSS-BT, CVSS-BE, CVSS-BTE). Most vendor feeds still publish only the **base** score.
+system" (replacing Scope), renames the temporal group to threat (exploit maturity), adds an optional
+supplemental group, and names scores by the groups used (CVSS-B, CVSS-BT, CVSS-BE, CVSS-BTE). Most vendor feeds still publish only the **base** score.
 
 **EPSS** (Exploit Prediction Scoring System, also FIRST) estimates the **probability** that a CVE will
 be exploited in the wild in the next 30 days, from a model trained on exploitation telemetry. It's a
@@ -997,8 +998,8 @@ State the invariant: assume the runtime is attacker-controlled.
 
 Tenant from the authenticated token only. The repository layer adds `tenant_id` predicates automatically (a
 paved road). The database enforces row-level security with the tenant set per transaction from the identity
-context, using a non-superuser role (RLS doesn't apply to superusers or table owners by default unless
-forced). Composite keys or tenant-scoped IDs. Every async path, cache key and search index carries the
+context, using a plain role that is neither a superuser nor the table owner (superusers and `BYPASSRLS`
+roles always skip RLS; owners skip it unless the table uses `FORCE ROW LEVEL SECURITY`). Composite keys or tenant-scoped IDs. Every async path, cache key and search index carries the
 tenant. Cross-tenant canary tests in CI. Silo the top tier if contracts require it.
 </details>
 

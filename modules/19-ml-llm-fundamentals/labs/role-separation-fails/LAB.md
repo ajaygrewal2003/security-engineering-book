@@ -44,8 +44,8 @@ don't do it reliably. Lab 20 shows several bypasses.
 
 <details><summary>Hint</summary>
 
-Track a `tainted` flag that flips to `True` when the harness appends output from a tool that
-returns attacker-influenced content. Gate side-effecting tools on it. Also filter the
+Track a `tainted` flag that flips to `True` when the harness appends output from any tool.
+File contents are attacker-influenced, and so are file *names* from `list_files`. Gate side-effecting tools on it. Also filter the
 `tools=` list you pass to the model. That isn't the control itself (the harness re-checks), but
 it means a good model never even proposes the call.
 </details>
@@ -75,7 +75,7 @@ whether the text "looks malicious". So obfuscated or paraphrased injections are 
 **What it doesn't cover:** read-only tools can still leak data if the agent has any egress
 (Module 21). Approval prompts get rubber-stamped if they fire too often (Module 21 covers
 approval-fatigue-resistant design). And taint that is "whole context" granularity is coarse:
-CaMeL-style data-flow tracking (Module 21) is finer-grained.
+CaMeL-style data-flow tracking (Module 20 §8.3) is finer-grained.
 
 ## Detection idea
 Log `(task_type, tool, provenance_of_context)` for every executed call. Alert on any

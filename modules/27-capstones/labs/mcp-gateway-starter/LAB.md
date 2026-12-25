@@ -78,7 +78,7 @@ bash test.sh            # the full check
 <details><summary>Hint 1: why does "docs/../secrets/prod.env" get past a naive prefix check?</summary>
 
 `startswith("docs/")` is true. The *server* normalizes the path after your check: a classic
-time-of-check/time-of-use and parser-differential bug. Either canonicalize exactly as the server does
+parser-differential (canonicalization mismatch) bug. Either canonicalize exactly as the server does
 before checking, or (simpler and safer) reject `..` and `//` outright and require a full-match allowlist regex.
 </details>
 
@@ -124,7 +124,7 @@ It does **not** cover:
 - **Who is calling.** Every agent gets the same policy. Real gateways authenticate the client (OAuth 2.1
   bearer tokens per the MCP authorization spec) and evaluate per-principal and per-delegation policy (Module 22).
 - **Server-side behaviour.** A malicious or compromised server can lie in results or change tool
-  descriptions after approval ("rug pull"). Pin and diff tool descriptions (milestone 5).
+  descriptions after approval ("rug pull"). Pin and diff tool descriptions (also Capstone B milestone 4).
 - **Other transports.** stdio servers launched by the client never cross this proxy. You need a stdio
   wrapper or an endpoint agent.
 - **Semantic channels.** Secrets base64-encoded or split across arguments evade regex DLP. Treat DLP as

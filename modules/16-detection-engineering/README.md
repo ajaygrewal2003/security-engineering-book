@@ -301,7 +301,7 @@ falsepositives: [Break-glass accounts]
 | list of values for one key | **OR** (any value matches) unless `\|all` |
 | list of maps | OR of maps |
 | `field\|contains` / `startswith` / `endswith` | substring operators; wildcards `*` in plain values mean the same |
-| `field\|re` | regex (anchoring is your job) |
+| `field\|re` | regex (anchoring is your job); **case-sensitive** in real Sigma unless you add `\|i` (`\|re\|i`). The lab engine ignores case here too unless `\|cased` |
 | `field\|cidr`, `\|base64offset`, `\|windash`, `\|exists` | specialised modifiers (CIDR, all three base64 alignments, `-` vs `/` flags, presence) |
 | `field: null` | field absent or empty |
 | string comparison | **case-insensitive by default**; `\|cased` opts in to exact case |
@@ -311,7 +311,7 @@ Sigma 2.0 adds **correlation rules** (`event_count`, `value_count`, `temporal`, 
 
 ### 6.2 The engine, mechanically
 
-Lab 16a ships `minisigma/engine.py`. Its core is three functions. Read them:
+Lab 16a ships `patched/engine.py` (lab 16c reuses an identical copy as `minisigma/engine.py`). Its core is three functions. Read them:
 
 ```python
 def match_value(log_value, rule_value, mods):
@@ -418,12 +418,13 @@ The PR that blinds you is never labelled "disable detection". It's labelled "red
 +      {"tool.arguments.path|endswith": ["/.env", "/credentials", "/id_rsa", "/id_ed25519"]},
 ```
 
-The rule parses, the diff looks reasonable, and the noise disappears. Recall drops from 8/8 to 4/8. A syntax-only CI merges it. The unit-tested CI prints:
+The rule parses, the diff looks reasonable, and the noise disappears. Recall drops from 11/11 to 4/11. A syntax-only CI merges it. The unit-tested CI prints:
 
 ```
-recall on fixtures 4/8 = 50%; FP fired 0/6
+recall on fixtures 4/11 = 36%; FP fired 0/6
   - MISSED true positive: environment-specific dotenv (.env.production)
   - MISSED true positive: shell cat piped to base64
+  ... (five more misses)
 CI FAILED -> proposed rules REJECTED, live rules remain deployed
 ```
 

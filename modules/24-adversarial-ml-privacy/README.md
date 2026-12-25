@@ -95,7 +95,7 @@ NES), or decision-only boundary walks (Boundary Attack, HopSkipJump).
 ### 2.3 Lab 24.1: evading a "malware detector"
 The dataset has 2 robust features (strongly separated means, hard for malware authors to change)
 and 100 weak features (barely informative, cheap to change: padding, strings, section names).
-Standard training reaches ~99% clean accuracy by spreading weight across the weak features.
+Standard training reaches 100% clean accuracy by spreading weight across the weak features.
 
 ```python
 EPS = 0.5
@@ -313,21 +313,30 @@ The vulnerable API returns `{"label", "proba"}`. The exploit's strategy ladder:
 ### 4.4 Patched: make extraction expensive and visible
 ```python
 QUOTA, NEAR, OOD_NORM, MAX_SUSPICIOUS = 60, 0.75, 2.0 * math.sqrt(D), 5
+WINDOW = 24 * 3600                                               # one-day quota window
 
-def audit(key, x):
-    s = STATE[key]
+def audit(key, x, now=None):
+    ...                                                          # look up STATE[key], drop old history
+    if s["blocked"]:
+        return "blocked"                                         # suspension outlives the window
+    if window != s["window"]:                                    # a new day: fresh budget
+        s["window"], s["n"] = window, 0
     if s["n"] >= QUOTA:
-        return "quota exceeded"                                  # 2. per-key budget
-    near = any(math.dist(x, h) < NEAR for h in s["hist"][-500:]) # bisection signature
-    if norm(x) > OOD_NORM or near:                               # far outside the data
+        return "quota"                                           # 2. per-key budget (HTTP 429)
+    s["n"] += 1
+    near = any(math.dist(x, h) < NEAR for _, h in s["hist"])    # bisection signature
+    if norm > OOD_NORM or near:                                  # far outside the data
         s["sus"] += 1
+    s["hist"].append((now, x))
     if s["sus"] >= MAX_SUSPICIOUS:
+        s["blocked"] = True
         return "blocked"                                         # 3. block + /alerts entry
+    return "ok"
 # 1. the API returns the LABEL only, no probability
 ```
 Result: equation solving is impossible (no probabilities), boundary search trips the
-near-duplicate detector and gets the key blocked, and the random-query fallback with 60 queries
-reaches fidelity ≈ 0.81, below the 0.95 the attacker needed. The lab's LAB.md shows how fidelity
+near-duplicate detector and gets the key blocked before the random-query fallback gets an answer,
+so the clone is fit on just 27 labels and reaches fidelity ≈ 0.81, below the 0.95 the attacker needed. The lab's LAB.md shows how fidelity
 grows with budget (≈ 0.90 at 120 queries, 0.96 at 240, 0.98 at 600). **Quotas buy cost, not
 immunity**: attackers with many accounts (Sybils) or a large budget still succeed, so quotas
 work together with account verification, pricing and legal terms.

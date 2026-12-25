@@ -52,7 +52,7 @@ if q.get("redirect_uri") not in client["redirect_uris"]:
 if client["public"] and q.get("code_challenge_method") != "S256": return 400
 ...
 rec = CODES.pop(code, None)                                 # single use
-if s256(code_verifier) != rec["challenge"]: return 400
+if not hmac.compare_digest(s256(code_verifier), rec["challenge"]): return 400
 ```
 </details>
 

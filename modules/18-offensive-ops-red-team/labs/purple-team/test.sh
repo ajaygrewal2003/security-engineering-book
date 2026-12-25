@@ -6,6 +6,10 @@ cd "$(dirname "$0")"
 PY=python3
 ok=1
 
+# capture.py rewrites the committed log with fresh timestamps; put the committed copy back on exit.
+saved=$(mktemp); cp exploit/attack_access.jsonl "$saved"
+trap 'cp "$saved" exploit/attack_access.jsonl; rm -f "$saved"' EXIT
+
 echo "== capture attacker telemetry by running lab 18a =="
 $PY exploit/capture.py || { echo "[warn] capture failed; using committed attack_access.jsonl"; [ -s exploit/attack_access.jsonl ] || { echo "[FAIL] no telemetry"; exit 1; }; }
 

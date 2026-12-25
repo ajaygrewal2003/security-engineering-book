@@ -8,8 +8,8 @@ It implements, in order (see the module README, section 3):
 
   1. Explicit Deny in ANY applicable policy (SCP, RCP, resource, identity,
      permissions boundary, session policy)                     -> DENY
-  2. Organizations SCPs: every level (root -> OU -> account) must Allow
-  3. Organizations RCPs: every level must Allow (resource side)
+  2. Organizations RCPs: every level must Allow (resource side)
+  3. Organizations SCPs: every level (root -> OU -> account) must Allow
   4. Resource-based policy Allow (same account rules, see _resource_decision)
   5. Identity-based policy must Allow
   6. Permissions boundary (if set) must Allow
@@ -289,20 +289,20 @@ def evaluate(req: Request) -> Decision:
             return Decision(False, f"explicit deny ({name})", trace)
     trace.append("no explicit deny")
 
-    # ---- 2. SCPs: every level must allow (if the account is in an org)
+    # ---- 2. RCPs (only for supported services; applies to the resource side)
+    if r.split(":")[2:3] and r.split(":")[2] in RCP_SERVICES:
+        for i, lvl in enumerate(req.rcp_levels):
+            if not any(policy_effects(p, a, r, ctx, principal_ids)[0] for p in lvl):
+                trace.append(f"RCP level {i} has no Allow")
+                return Decision(False, f"implicit deny (RCP level {i})", trace)
+
+    # ---- 3. SCPs: every level must allow (if the account is in an org)
     for i, lvl in enumerate(req.scp_levels):
         if not any(policy_effects(p, a, r, ctx)[0] for p in lvl):
             trace.append(f"SCP level {i} has no Allow")
             return Decision(False, f"implicit deny (SCP level {i})", trace)
     if req.scp_levels:
         trace.append("SCPs allow at every level")
-
-    # ---- 3. RCPs (only for supported services; applies to the resource side)
-    if r.split(":")[2:3] and r.split(":")[2] in RCP_SERVICES:
-        for i, lvl in enumerate(req.rcp_levels):
-            if not any(policy_effects(p, a, r, ctx, principal_ids)[0] for p in lvl):
-                trace.append(f"RCP level {i} has no Allow")
-                return Decision(False, f"implicit deny (RCP level {i})", trace)
 
     same_account = (req.principal_account == req.resource_account) or not req.resource_account
 

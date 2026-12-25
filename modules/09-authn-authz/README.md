@@ -73,7 +73,7 @@ def login():
 @app.post("/login")
 def login():
     if check(user, pw):
-        old = session.copy(); session.clear()
+        session.clear()
         session.regenerate_id()         # new random id; invalidate the old one server-side
         session.update(user=user, auth_time=time.time())
 ```
@@ -93,7 +93,7 @@ A JWS-serialized JWT is three base64url segments:
 ```
 eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0 . eyJzdWIiOiJhbGljZSIsInJvbGUiOiJ1c2VyIiwiZXhwIjoxNzk...} . kXy9...
 └──────────── header ─────────────┘   └─────────────────── payload (claims) ─────────────────┘   └ signature ┘
-{"alg":"RS256","kid":"k1","typ":"JWT"}  {"sub":"alice","role":"user","iss":"https://auth..","aud":"bank-api",
+{"alg":"RS256","kid":"k1"}              {"sub":"alice","role":"user","iss":"https://auth..","aud":"bank-api",
                                          "iat":1797000000,"nbf":1797000000,"exp":1797000900}
 
 signature = Sign_alg( key, ASCII( base64url(header) + "." + base64url(payload) ) )
@@ -587,7 +587,7 @@ Gateways see routes and tokens, not data. They can enforce authentication, coars
 - Somorovsky et al., "On Breaking SAML: Be Whoever You Want to Be", USENIX Security 2012 (signature wrapping).
 - Pang et al., "Zanzibar: Google's Consistent, Global Authorization System", USENIX ATC 2019.
 - Tim McLean, "Critical vulnerabilities in JSON Web Token libraries" (2015).
-- OWASP API Security Top 10 (2023); OWASP ASVS v4/v5 chapters V2–V4; OWASP Cheat Sheets: Session Management, Authentication, Authorization, JWT, OAuth2.
+- OWASP API Security Top 10 (2023); OWASP ASVS 5.0 chapters V6–V10 (V2–V4 in ASVS v4); OWASP Cheat Sheets: Session Management, Authentication, Authorization, JWT, OAuth2.
 - AWS Cedar, Open Policy Agent, SpiceDB and OpenFGA documentation.
 
 ## Ethics & legal note

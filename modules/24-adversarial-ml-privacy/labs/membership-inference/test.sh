@@ -12,6 +12,6 @@ expect SUCCEEDED python3 exploit/exploit.py vulnerable || { echo "TEST FAIL: exp
 out=$(python3 exploit/exploit.py patched 2>&1); rc=$?
 echo "$out"
 if [ $rc -ne 1 ] || ! grep -q "EXPLOIT FAILED" <<<"$out"; then echo "TEST FAIL: exploit still works on patched (or crashed)"; exit 1; fi
-adv=$(echo "$out" | sed -n 's/.*membership advantage=\(-\?[0-9.]*\).*/\1/p')
+adv=$(echo "$out" | sed -nE 's/.*membership advantage=(-?[0-9.]*).*/\1/p')
 python3 -c "import sys; sys.exit(0 if abs(float('$adv')) < 0.15 else 1)" || { echo "TEST FAIL: patched advantage $adv not near chance"; exit 1; }
 echo "TEST PASS"

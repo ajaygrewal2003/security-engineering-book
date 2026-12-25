@@ -286,7 +286,7 @@ sessions with rules:
 | Rule | Logic | ATLAS / analogy |
 |---|---|---|
 | R1 sensitive-path read | `.ssh`, `.aws`, `.env`, credentials, kube config, or not contained in `/workspace` (path components via `commonpath`, not a string prefix) | credential access |
-| R2 egress after private data | send/fetch to a destination that's not internal and not a baseline entity, after private reads | exfiltration |
+| R2 egress after private data | after private reads: email to an address that's not internal and wasn't named in the private data, or a fetch to a non-baseline host (or with a query ≥ 64 chars) | exfiltration |
 | R3 encoded payload in URL | long query strings or base64-looking runs ≥ 32 chars | exfil over web channel |
 | R4 beaconing | ≥ 3 requests with distinct queries to one non-baseline host | C2 / chunked exfil |
 | R5 destructive burst | deletes beyond baseline max, or > 3 within 10 s | impact |

@@ -117,8 +117,8 @@ Every line that differs between `vulnerable/setup_box.sh` and `patched/setup_box
 + echo 'deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart app.service'
 - chmod 0777 "$R/opt/backup/run.sh"          # writable cron script
 + chmod 0755 "$R/opt/backup/run.sh" "$R/opt/backup"
-- cp /bin/true "$R/usr/bin/find"; chmod 4755 ...  # setuid bit
-+ cp /bin/true "$R/usr/bin/find"; chmod 0755 ...  # no setuid
+- cp "$(type -P true)" "$R/usr/bin/find"; chmod 4755 ...  # setuid bit
++ cp "$(type -P true)" "$R/usr/bin/find"; chmod 0755 ...  # no setuid
 - PATH="/opt/tools:/usr/local/sbin:..."      # writable dir first
 + PATH="/usr/local/sbin:..."                 # /opt/tools removed
 - setcap cap_setuid+ep "$R/usr/bin/python3"  # dangerous capability
@@ -195,7 +195,7 @@ There is no code to patch — the fix is the hardened `setup_box.sh`, and each c
 
 Note the sudo fix is the subtle one: `systemctl restart app.service` is a single command with a **fixed argument** that can't be turned into a shell. A rule like `sudo systemctl` (no argument) or `sudo vim` would still be exploitable (`systemctl` with a pager, `vim` with `:!sh`). For file editing, the right tool is `sudoedit`, which never runs the editor as root.
 
-**What the patch does NOT cover** (straight from the README): kernel exploits (patch the kernel — README section 11), stray credentials (shell history, `.env`, cloud keys), weak passwords, and services running as root with their own vulnerabilities. The audit finds *configuration* escalation paths, not every road to root.
+**What the patch does NOT cover** (straight from the README): kernel exploits (patch the kernel — README section 10), stray credentials (shell history, `.env`, cloud keys), weak passwords, and services running as root with their own vulnerabilities. The audit finds *configuration* escalation paths, not every road to root.
 
 ---
 
@@ -232,7 +232,7 @@ Exit code 0. `test.sh` additionally greps the vulnerable output to confirm **eve
 | Audit of your real machine shows HIGH findings | Could be real misconfigurations — or files you legitimately own | Without `--root` only uid 0 counts; investigate each (compare with LinPEAS/Lynis) |
 | `sudo: vim` not flagged | You passed a `--user` that doesn't match the sudoers line | Use `--user deploy` to match the planted rule |
 | Hardened box reports a finding | You edited a setup script, or ran the wrong one | Rebuild both trees from the unmodified scripts |
-| Cron finding missing | The cron line has fewer than 7 fields or user field isn't `root` | The check requires `* * * * * root /path` form |
+| Cron finding missing | The cron line has fewer than 7 fields or user field isn't `root` | The check requires five schedule fields, then `root`, then the path (e.g. `* * * * * root /path`) |
 | `EXPLOIT FAILED` confusingly printed for the hardened box | That's the intended "no escalation path" result | Read it as audit-PASS; exit 1 means "clean" here |
 
 ---

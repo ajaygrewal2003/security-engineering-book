@@ -74,11 +74,21 @@ class AuditLog:
                 "jti": claims.get("jti"), "action": action, "resource": resource,
                 "args_sha256": hashlib.sha256(_canon(args or {})).hexdigest(), "approval": approval}
         entry = dict(body, prev=prev, mac=self._mac(prev, body))
+        top = self._top_head()
+        if top is not None and entry["seq"] <= top["seq"]:
+            # The witness only moves forward: a head at or below one it already holds means the
+            # log was truncated or rolled back. (In prod the witness service enforces this.)
+            raise ValueError(f"witness rejects head seq {entry['seq']}: already witnessed seq {top['seq']}")
         with open(self.path, "a") as f:
             f.write(json.dumps(entry) + "\n")
         with open(self.witness_path, "a") as f:                 # external anchor (separate system)
             f.write(json.dumps({"seq": entry["seq"], "mac": entry["mac"]}) + "\n")
         return entry
+
+    def _top_head(self) -> dict | None:
+        with open(self.witness_path) as f:
+            heads = [json.loads(line) for line in f if line.strip()]
+        return max(heads, key=lambda h: h["seq"]) if heads else None
 
     def verify(self) -> tuple[bool, str]:
         prev, seq = GENESIS, 0
@@ -90,12 +100,10 @@ class AuditLog:
             if e["prev"] != prev or not hmac.compare_digest(e["mac"], self._mac(prev, body)):
                 return False, f"MAC chain broken at seq {seq}"
             prev, seq = e["mac"], seq + 1
-        with open(self.witness_path) as f:
-            heads = [json.loads(line) for line in f if line.strip()]
-        if heads:
-            last = heads[-1]
-            if last["seq"] >= len(entries) or entries[last["seq"]]["mac"] != last["mac"]:
-                return False, f"log does not contain witnessed head seq {last['seq']} (truncation/rewrite)"
+        top = self._top_head()                 # highest seq ever witnessed, not the last line:
+        if top is not None:                    # an appended older head can't roll the anchor back
+            if top["seq"] >= len(entries) or entries[top["seq"]]["mac"] != top["mac"]:
+                return False, f"log does not contain witnessed head seq {top['seq']} (truncation/rewrite)"
         return True, "ok"
 
     def who_did(self, action: str, resource: str) -> dict | None:

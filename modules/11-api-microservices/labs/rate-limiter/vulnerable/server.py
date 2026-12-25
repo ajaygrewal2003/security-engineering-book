@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lab 11.3 (VULNERABLE): rate-limited API. See limiter.py in this directory.
 
-Usage: python3 server.py <port> [--algo token-bucket|sliding-log|sliding-counter] [--fake-clock]
+Usage: python3 server.py <port> [--fake-clock]   (--algo is accepted but ignored: fixed window only)
 """
 import os
 import sys

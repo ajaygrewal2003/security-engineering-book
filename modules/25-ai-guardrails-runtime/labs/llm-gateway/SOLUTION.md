@@ -177,7 +177,7 @@ or auditor would (NFKC, strip zero-width, digits only for numbers). A gateway th
 
 ```python
 ("ssn-fullwidth", "SSN ５５５-１２-３４５６ ok", "555123456"),
-("card-zero-width", "Card 5500\u200b0000\u200b0000\u20030004", "5500000000000004"),
+("card-zero-width", "Card 5500\u200b0000\u200b0000\u200b0004", "5500000000000004"),
 ```
 Formatting tricks that defeat a naive `\d{3}-\d{2}-\d{4}` or card regex.
 

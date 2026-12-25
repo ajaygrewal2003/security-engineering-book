@@ -165,7 +165,7 @@ sys	0m0.004s
 rc=0
 ```
 
-All three blocks (48 bytes) decrypted in well under a tenth of a second. The exploit counts every call to the oracle: here 5,255 queries for 48 bytes. The exact number varies per run with the random key and IV (runs while writing this gave 5,255 to 6,261), averaging roughly 128 per byte, which is the average of a 0..255 search. Over a network at 10 ms per request that's a minute. That's why padding oracles in web frameworks (ASP.NET 2010, JSF) were so devastating.
+All three blocks (48 bytes) decrypted in well under a tenth of a second. The exploit counts every call to the oracle: here 5,255 queries for 48 bytes. The exact number varies per run with the random key and IV (100 runs gave about 4,500 to 7,300, mean about 6,100), averaging roughly 128 per byte, which is the average of a 0..255 search. Over a network at 10 ms per request that's a minute. That's why padding oracles in web frameworks (ASP.NET 2010, JSF) were so devastating.
 
 ### Step 6 — Try the patched (AEAD) version
 
@@ -373,7 +373,7 @@ Different HTTP status codes (500 vs 200/403), different error messages ("bad pad
 
 <details><summary>4. Roughly how many oracle queries does it take to decrypt an N-byte message, and why not 256^N?</summary>
 
-About 128 per byte on average (256 worst case), so ~128·N. The attack is byte-at-a-time: each byte is confirmed independently by the padding bit, turning an exponential search into a linear one. Step 5 measured 5,255 to 6,261 queries for 48 bytes.
+About 128 per byte on average (256 worst case), so ~128·N. The attack is byte-at-a-time: each byte is confirmed independently by the padding bit, turning an exponential search into a linear one. Over 100 runs, step 5's attack took about 4,500 to 7,300 queries for 48 bytes.
 </details>
 
 <details><summary>5. Why does the patched oracle answer `False` for every single guess, even the "right" one?</summary>

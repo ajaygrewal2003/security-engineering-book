@@ -3,7 +3,7 @@ saferoad -- a tiny "paved road" library.
 
 A paved road is a library or platform component that makes the secure way the
 *easiest* way, so product engineers get security without having to think about
-it. This file is ~250 lines, but it has the same shape as the real ones
+it. This file is ~420 lines, but it has the same shape as the real ones
 (Google's safe SQL/HTML types, Meta's XHP and Hack's typed queries, Rails' and
 Django's ORMs and auto-escaping templates, centralized authz services).
 

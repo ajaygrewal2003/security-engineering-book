@@ -17,8 +17,8 @@
 
 ```
  1. Explicit Deny in ANY policy (SCP, RCP, resource, identity, boundary, session)?  → DENY
- 2. SCPs: does EVERY level (root, OU, account) have an Allow?            no → DENY
- 3. RCPs (s3/sts/kms/sqs/secretsmanager): every level allows?            no → DENY
+ 2. RCPs (s3/sts/kms/sqs/secretsmanager): every level allows?            no → DENY
+ 3. SCPs: does EVERY level (root, OU, account) have an Allow?            no → DENY
  4. Same-account resource policy naming this exact principal?           yes → ALLOW
  5. Identity-based policy Allow?                                          no → DENY
  6. Permissions boundary present and does NOT allow?                    yes → DENY

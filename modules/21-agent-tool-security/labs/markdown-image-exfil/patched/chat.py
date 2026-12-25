@@ -4,7 +4,7 @@ Lab 21.2 (PATCHED): treat model output as untrusted HTML input.
  1. Escape EVERYTHING first (kills raw <img>, <iframe>, <script> from the model).
  2. Re-introduce only the markup we allow, by parsing Markdown ourselves:
     * images: only from IMAGE_ALLOWLIST hosts over https, and rewritten through
-      our first-party image proxy (/img-proxy?id=<hmac>) with the query string
+      our first-party image proxy (/img-proxy?u=<url>&sig=<hmac>) with the query string
       STRIPPED. The proxy fetches server-side from an allowlist; the browser only
       ever talks to us. Anything else becomes the text "[image removed]".
     * links: clickable only for LINK_ALLOWLIST hosts. Otherwise shown as inert

@@ -249,7 +249,7 @@ Three path-confusion styles, each with a fresh random name. The randomness matte
 ```python
     vst, vh, vbody = req(port, "GET", lure, {"Cookie": cookie})
 ```
-The victim "clicks the lure". Cookie attached, as a browser would for a same-site top-level navigation.
+The victim "clicks the lure". Cookie attached, as a browser would for a cross-site top-level GET navigation (Lax cookies are still sent).
 
 ```python
     ast, ah, abody = req(port, "GET", lure)

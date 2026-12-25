@@ -160,7 +160,7 @@ A setuid-root program is a **trust boundary inside one process**: the caller con
 | Inherited fds / signals / rlimits | Closing fd 0-2 so that the program's next `open()` gets fd 1 and writes "stdout" into a file | 2.1 |
 | Shell escapes from allowed programs | A setuid `find`, `vim`, `less` | Lab 03.3 |
 
-**What the kernel and libc already do for setuid programs:** the dynamic loader enters *secure-execution mode* (`AT_SECURE=1` in the auxiliary vector): it ignores `LD_PRELOAD`/`LD_LIBRARY_PATH` (except for libraries in standard directories that are themselves setuid), and glibc removes a list of dangerous variables. But the program's own use of the environment (`getenv("PATH")` via `system()`) is not protected. That's exactly lab 03.1's bug.
+**What the kernel and libc already do for setuid programs:** the dynamic loader enters *secure-execution mode* (`AT_SECURE=1` in the auxiliary vector): it ignores `LD_LIBRARY_PATH` entirely and honours `LD_PRELOAD` only for libraries in standard directories that are themselves setuid, and glibc removes a list of dangerous variables. But the program's own use of the environment (`getenv("PATH")` via `system()`) is not protected. That's exactly lab 03.1's bug.
 
 ### 4.2 Why `system("ls")` in a privileged program is a vulnerability
 
@@ -172,9 +172,9 @@ system("ls -la");             // → /bin/sh -c "ls -la" → shell searches $PAT
 ```
 
 ```bash
-$ PATH=/tmp/evil:$PATH ./listdir-vuln     # /tmp/evil/ls is the attacker's script
+$ bash exploit/hijack.sh ./listdir-vuln   # puts the attacker's fake "ls" first on PATH
 [+] fake ls ran as alice (uid 1000)
-EXPLOIT SUCCEEDED
+EXPLOIT SUCCEEDED: PATH lookup resolved to the attacker's ls
 ```
 
 Run as yourself, this only runs your own code as you, which is harmless. Now put the same call in a program that runs with more privilege than its caller, for example a setuid-root binary, a command allowed in a sudo rule with `env_keep+=PATH` or without `secure_path`, a root cron job whose environment sets PATH to include a user-writable directory, or a privileged daemon that spawns helpers with a request-supplied environment. Then "the attacker's `ls`" runs with *that* privilege. (Modern `/bin/sh` implementations like dash and bash drop privileges when they detect euid ≠ ruid, which blocks the simplest setuid case. But programs often "fix" that by calling `setuid(0)` first, and the sudo/cron/daemon cases don't involve a uid mismatch at all.)
@@ -452,7 +452,7 @@ prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);    // required for unprivileged processe
 seccomp_load(ctx);
 ```
 
-Docker's default profile blocks about 44 syscalls (`kexec_load`, `init_module`, `mount`, `ptrace` on older kernels, `keyctl`, `bpf`, `userfaultfd`, `unshare` with user ns…). Kubernetes uses `seccompProfile: RuntimeDefault` (the default only since 1.27 with the `SeccompDefault` feature; set it explicitly). Limits: seccomp can't dereference pointers (it can't see the *path* in `openat`), so it reduces kernel attack surface rather than enforcing file policy.
+Docker's default profile blocks about 44 syscalls (`kexec_load`, `init_module`, `mount`, `ptrace` on older kernels, `keyctl`, `bpf`, `userfaultfd`, `unshare` with user ns…). Kubernetes uses `seccompProfile: RuntimeDefault` (the `SeccompDefault` kubelet feature, GA since 1.27, makes it the default only if the kubelet runs with `--seccomp-default`; otherwise pods run Unconfined, so set it explicitly). Limits: seccomp can't dereference pointers (it can't see the *path* in `openat`), so it reduces kernel attack surface rather than enforcing file policy.
 
 **`no_new_privs`:** `prctl(PR_SET_NO_NEW_PRIVS, 1)` makes `execve` unable to grant privileges: setuid bits and file capabilities are ignored for this process and its children. systemd: `NoNewPrivileges=yes`; Kubernetes: `allowPrivilegeEscalation: false`; Docker: `--security-opt no-new-privileges`. It neutralizes whole classes of setuid-based escalations inside a service or container.
 

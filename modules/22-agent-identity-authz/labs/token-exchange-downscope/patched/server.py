@@ -87,18 +87,34 @@ class H(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------------ RS
     def _auth(self, method):
+        """Returns (claims, err, status). Claims come back on a scope failure so the deny is attributable."""
         auth = self.headers.get("Authorization", "")
         if not auth.startswith("Bearer "):
-            return None, "missing token"
+            return None, "missing token", 401
         try:
             c = tokens.verify(auth[7:])
         except Exception as e:
-            return None, str(e)
+            return None, str(e), 401                     # bad signature, malformed, expired
         if c.get("aud") != AUDIENCE:
-            return None, "wrong audience"
+            return None, "wrong audience", 401
         if REQUIRED_SCOPE[method] not in c.get("scope", "").split():
-            return None, f"insufficient_scope: need {REQUIRED_SCOPE[method]}"
-        return c, ""
+            return c, f"insufficient_scope: need {REQUIRED_SCOPE[method]}", 403
+        return c, "", 200
+
+    def _deny(self, status, err, method):                # RFC 6750 §3: 401 invalid_token, 403 insufficient_scope
+        if status == 403:
+            www = f'Bearer error="insufficient_scope", scope="{REQUIRED_SCOPE[method]}"'
+        elif err == "missing token":
+            www = f'Bearer realm="{AUDIENCE}"'
+        else:
+            www = f'Bearer error="invalid_token", error_description="{err}"'
+        b = json.dumps({"error": err}).encode()
+        self.send_response(status)
+        self.send_header("WWW-Authenticate", www)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
 
     def do_GET(self):
         if self.path == "/audit":
@@ -108,9 +124,9 @@ class H(BaseHTTPRequestHandler):
                              "scope": "docs:read docs:write docs:delete", "may_act": ["agent:summarizer"],
                              "exp": int(time.time()) + 8 * 3600})
             return self._send(200, {"access_token": t})
-        c, err = self._auth("GET")
-        if not c:
-            return self._send(401 if "token" in err or "sig" in err else 403, {"error": err})
+        c, err, status = self._auth("GET")
+        if err:
+            return self._deny(status, err, "GET")
         if self.path == "/api/docs":                     # list_docs: same aud + docs:read checks as read
             AUDIT.append({"action": "list", "sub": c["sub"], "act": c.get("act"), "task": c.get("task")})
             return self._send(200, [{"id": k, "title": v["title"]} for k, v in DOCS.items() if v["owner"] == c["sub"]])
@@ -121,10 +137,11 @@ class H(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_DELETE(self):
-        c, err = self._auth("DELETE")
-        if not c:
-            AUDIT.append({"action": "delete-denied", "path": self.path, "error": err})
-            return self._send(403, {"error": err})
+        c, err, status = self._auth("DELETE")
+        if err:
+            AUDIT.append({"action": "delete-denied", "path": self.path, "error": err, "sub": (c or {}).get("sub"),
+                          "act": (c or {}).get("act"), "task": (c or {}).get("task")})
+            return self._deny(status, err, "DELETE")
         m = re.fullmatch(r"/api/docs/(\w+)", self.path)
         if m and m.group(1) in DOCS and DOCS[m.group(1)]["owner"] == c["sub"]:
             del DOCS[m.group(1)]

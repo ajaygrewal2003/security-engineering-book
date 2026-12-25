@@ -78,8 +78,8 @@ pair to the attacker. Two independent layers now have to fail for the attack to 
 
 **Full walkthrough: [SOLUTION.md](SOLUTION.md)**
 
-The exploit (`exploit/stuff`) walks the combo list; the valid pair is at line 20,
-reached on request 20 against the unlimited server — inside the 25-request budget.
+The exploit (`exploit/exploit.py`) walks the combo list; the valid pair is the 20th
+pair (line 27 of the file, after the comment header), reached on request 20 against the unlimited server — inside the 25-request budget.
 
 Patched defenses (`patched/server.py`):
 

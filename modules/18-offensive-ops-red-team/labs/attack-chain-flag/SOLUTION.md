@@ -361,7 +361,7 @@ PASS: chain works on vulnerable, is blocked on patched, legit admin still works
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `test.sh` exits with `ERROR: port 21010 is already in use` (exit 3) | a server you started by hand (or a previous failed run) is still listening on 21010, so test.sh's server couldn't bind and the exploit would hit the wrong process | `fuser -k 21010/tcp` (or `pgrep -af "server.py 21010"`, then `kill <pid>`); or `PORT=21011 bash test.sh` |
+| `test.sh` exits with `ERROR: port 21010 is already in use` (exit 3) | a server you started by hand (or a previous failed run) is still listening on 21010, so test.sh's server couldn't bind and the exploit would hit the wrong process | `fuser -k 21010/tcp` on Linux, `lsof -ti tcp:21010 \| xargs kill` on macOS (or `pgrep -af "server.py 21010"`, then `kill <pid>`); or `PORT=21011 bash test.sh` |
 | `OSError: [Errno 98] Address already in use` (macOS: `Errno 48`) when you start a server by hand | something already on 21010 | stop it as above, or pick another port for both server and exploit |
 | `kill %1` doesn't stop the server | you started it as `cd ... && python3 ... &`, which backgrounds a subshell | start it as a separate command, or kill by PID from `pgrep` |
 | `curl: (7) Failed to connect` | server not running, or still starting | check the `listening on` message; wait a second |

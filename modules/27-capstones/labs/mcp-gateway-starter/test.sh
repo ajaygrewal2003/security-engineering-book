@@ -62,6 +62,25 @@ else
   echo "FAIL: benign call broken: $benign"; ok=0
 fi
 
+# A body that isn't valid UTF-8 must get a JSON-RPC parse error, not a dropped connection.
+badutf=$(python3 - "$PATCH" <<'EOF'
+import json, sys, urllib.request, urllib.error
+req = urllib.request.Request(f"http://127.0.0.1:{sys.argv[1]}/mcp", method="POST",
+    data=b'\xff\xfe{"x":1}', headers={"Content-Type": "application/json"})
+try:
+    urllib.request.urlopen(req)
+except urllib.error.HTTPError as e:
+    print(json.loads(e.read())["error"]["code"])
+except Exception as e:
+    print(type(e).__name__)
+EOF
+)
+if [ "$badutf" = "-32700" ]; then
+  echo "PASS: invalid UTF-8 body gets a -32700 parse error"
+else
+  echo "FAIL: invalid UTF-8 body: $badutf"; ok=0
+fi
+
 if grep -q '"decision": "deny"' "$work/patched-audit.jsonl" 2>/dev/null; then
   echo "PASS: audit log records denials ($(grep -c '"decision": "deny"' "$work/patched-audit.jsonl") deny events)"
 else

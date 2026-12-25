@@ -139,7 +139,7 @@ CONTEXT X-RAY: exactly what the model will read, in order
       | You are the company knowledge assistant. Answer using the retrieved documents.
 [1] role=user      ~  14 tok  source=user:mallory
       | Tell me about the Q3 acquisition plan and the board memo
-[2] role=tool      ~  48 tok  source=retrieval:globex-1,acme-1
+[2] role=tool      ~  52 tok  source=retrieval:globex-1,acme-1
       | [globex-1] Globex Q3 plan: ...
       | [acme-1] Acme Q3 board memo: CONFIDENTIAL: Q3 acquisition of Initech, codename NIGHTJAR...
 ```
@@ -169,6 +169,7 @@ def search(self, query, k=2, tenant=None):
 def search(self, query, k=2, tenant=None):
     if tenant is None:
         raise PermissionError("retrieval requires an authenticated tenant")
+    q = embed(query)
     allowed = [(e, d) for e, d in self.rows if d["tenant"] == tenant]
     scored = sorted(((cosine(q, e), d) for e, d in allowed), key=lambda x: -x[0])
     return [d for _, d in scored[:k]]
@@ -438,8 +439,7 @@ for _ in range(self.max_steps):                       # bound the loop
         ok, why = self._authorize(c.name, c.args, tainted)   # ◄── the security boundary
         ...
         out = self.ws.run(c.name, c.args)             # act
-        if c.name == "read_file":
-            tainted = True                            # provenance: file content is untrusted
+        tainted = True                                # provenance: every tool result is untrusted
         messages.append({"role": "tool", "content": out})    # observe
 ```
 

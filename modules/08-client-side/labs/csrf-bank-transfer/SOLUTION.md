@@ -111,7 +111,7 @@ Real output:
 [*] same-site attacker, legacy browser (no Origin/Sec-Fetch) https://blog.bank.example: cookie attached=True -> 403 CSRF check failed: bad token
 [*] victim balance 1000 -> 1000
 EXPLOIT FAILED
-exit code: 0
+exit code: 1
 ```
 
 **This is the whole lesson in three lines** — read each attacker and the layer that stopped it:
@@ -127,7 +127,7 @@ exit code: 0
                                 → 403 bad token           ← synchronizer token (layer 3)
 ```
 
-Balance unchanged: no transfer went through. `exit code: 0` here means "EXPLOIT FAILED as expected".
+Balance unchanged: no transfer went through. `exit code: 1` here means "EXPLOIT FAILED", which is what we expect.
 
 ### Step 6 — Confirm the real form still works, then stop
 

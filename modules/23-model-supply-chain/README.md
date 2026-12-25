@@ -127,7 +127,8 @@ unpicklers are only as good as their allowlist and implementation.
 
 ### 2.3 Lab 23.1: denylist scanners lose
 The vulnerable loader scans the pickle for globals on a denylist (`os.system`, `subprocess.*`,
-`builtins.eval/exec`, `runpy.run_path`...). It even handles STACK_GLOBAL and the memo correctly.
+`builtins.eval/exec`, `runpy.run_path`...). It even resolves STACK_GLOBAL operands, using a simplified
+model (the last strings it saw, including memo lookups) that is good enough for this lab's payloads.
 Then it calls `pickle.loads`.
 
 ```python
@@ -234,7 +235,7 @@ every phishing campaign.
           │     score every non-gold sample: P(assigned label) < 0.2 → suspicious
           ▼     (content says phishing, label says benign)
          [3] trigger hunt: tokens rare in gold data but concentrated in suspicious samples
-          │     (≥ 5 occurrences, ≥ 50% of their samples suspicious) → likely triggers;
+          │     (≥ 5 occurrences, ≥ 50% of their samples suspicious, ≤ 2 in gold) → likely triggers;
           ▼     drop every sample containing them
          training set + report (what was dropped and why, for human review)
 ```
@@ -346,6 +347,7 @@ None of these steps load the file.
 # 1. What is it really? (extensions lie)
 file model.bin                       # "Zip archive data" → PyTorch zip checkpoint
 unzip -l model.bin                   # archive/data.pkl, archive/data/0, archive/version ...
+                                     # (the top folder name varies; use what unzip -l shows)
 python3 -c "import zipfile; print(zipfile.ZipFile('model.bin').namelist())"
 
 # 2. Disassemble the pickle WITHOUT executing it
@@ -373,9 +375,10 @@ A malicious one shows something like:
 pip install fickling && fickling --check-safety /tmp/data.pkl
 pip install modelscan && modelscan -p model.bin
 
-# 4. If it MUST be loaded (e.g. to convert to safetensors), do it in a throwaway sandbox:
+# 4. If it MUST be loaded (e.g. to convert to safetensors), do it in a throwaway sandbox,
+#    using an image that already has torch installed (--network none stops pip inside it):
 docker run --rm --network none --read-only -v "$PWD:/in:ro" -v "$PWD/out:/out" \
-    --user 65534 --cap-drop ALL python:3.12-slim \
+    --user 65534 --cap-drop ALL pytorch/pytorch \
     python -c "import torch; sd = torch.load('/in/model.bin', weights_only=True); ..."
 ```
 Rules of thumb: treat any `GLOBAL` outside the framework's tensor-rebuild functions and

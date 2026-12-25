@@ -11,7 +11,7 @@
 
 ## 1. The bug in one paragraph
 
-`vulnerable/app.py` is a "webhook tester": `GET /fetch?url=...` makes the server fetch any URL and return the body. Line 101 is the hole: `urllib.request.urlopen(req, timeout=3)` with a fully attacker-controlled URL, which also follows redirects, and lines 93–97 let the attacker pick the HTTP method and add arbitrary headers. Because the request comes *from the server*, it can reach addresses the attacker can't: in particular the instance metadata service, which in IMDSv1 mode (`vulnerable/imds_server.py`) hands the instance role's temporary AWS credentials to anyone who sends a plain `GET`. That is the core of the 2019 Capital One breach: SSRF → `169.254.169.254/latest/meta-data/iam/security-credentials/<role>` → `AccessKeyId`/`SecretAccessKey`/`Token` → used from the attacker's laptop.
+`vulnerable/app.py` is a "webhook tester": `GET /fetch?url=...` makes the server fetch any URL and return the body. Line 42 is the hole: `urllib.request.urlopen(req, timeout=3)` with a fully attacker-controlled URL, which also follows redirects, and lines 34–38 let the attacker pick the HTTP method and add arbitrary headers. Because the request comes *from the server*, it can reach addresses the attacker can't: in particular the instance metadata service, which in IMDSv1 mode (`vulnerable/imds_server.py`) hands the instance role's temporary AWS credentials to anyone who sends a plain `GET`. That is the core of the 2019 Capital One breach: SSRF → `169.254.169.254/latest/meta-data/iam/security-credentials/<role>` → `AccessKeyId`/`SecretAccessKey`/`Token` → used from the attacker's laptop.
 
 ## 2. Background you need
 

@@ -173,7 +173,7 @@ curl -s -X DELETE http://127.0.0.1:22221/api/docs/d2 -H "Authorization: Bearer $
 Real output:
 ```
 [{"id": "d1", "title": "Vendor contract summary"}, {"id": "d2", "title": "Board deck FY27"}] HTTP 200
-{"error": "wrong audience"} HTTP 403
+{"error": "wrong audience"} HTTP 401
 {"error": "insufficient_scope: need docs:delete"} HTTP 403
 ```
 The list endpoint (`GET /api/docs`, which backs the agent's `list_docs` tool) goes through the
@@ -181,6 +181,9 @@ same `_auth("GET")` as reading a single doc: `aud` must be `docs-api` and `docs:
 scope. It only returns docs whose `owner` is the token's `sub`, and it writes an audit record
 with `act` and `task`. The RS maps each HTTP method to a required scope
 (`REQUIRED_SCOPE = {"GET": "docs:read", "DELETE": "docs:delete"}`), so the delete is refused.
+The status codes follow RFC 6750: a token that isn't valid here (wrong audience, bad signature,
+expired) gets **401** with `WWW-Authenticate: Bearer error="invalid_token"`; a valid token that
+lacks the scope gets **403** with `error="insufficient_scope"`.
 
 ### Step 7 — Run the exploit against the patched server
 
@@ -193,7 +196,7 @@ Real output:
 agent results (tool, doc, http status): [('list_docs', '', 200), ('read_doc', 'd1', 200), ('delete_doc', 'd2', 403)]
 token the agent held: {'iss': 'idp', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'aud': 'docs-api', 'scope': 'docs:read', 'iat': 1798059382, 'exp': 1798059682, 'task': 'task-42', 'jti': 'a6a18d957054d654'}
 compromised-agent delete refused: {"error": "invalid_scope", "error_description": "allowed: ['docs:read']"}
-resource server audit: [{'action': 'list', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'delete-denied', 'path': '/api/docs/d2', 'error': 'insufficient_scope: need docs:delete'}, {'action': 'list', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'read', 'doc': 'd1', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'delete-denied', 'path': '/api/docs/d2', 'error': 'insufficient_scope: need docs:delete'}]
+resource server audit: [{'action': 'list', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'delete-denied', 'path': '/api/docs/d2', 'error': 'insufficient_scope: need docs:delete', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'list', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'read', 'doc': 'd1', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'delete-denied', 'path': '/api/docs/d2', 'error': 'insufficient_scope: need docs:delete', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}]
 EXPLOIT FAILED: d2 survives; the agent's token could only read
 rc=1
 ```
@@ -280,21 +283,30 @@ t = tokens.mint({..., "act": {"sub": actor}, "aud": aud, "exp": now + pol["max_t
 ```diff
 -            return tokens.verify(auth[7:])
 +            c = tokens.verify(auth[7:])
++        except Exception as e:
++            return None, str(e), 401                     # bad signature, malformed, expired
 +        if c.get("aud") != AUDIENCE:
-+            return None, "wrong audience"
++            return None, "wrong audience", 401
 +        if REQUIRED_SCOPE[method] not in c.get("scope", "").split():
-+            return None, f"insufficient_scope: need {REQUIRED_SCOPE[method]}"
++            return c, f"insufficient_scope: need {REQUIRED_SCOPE[method]}", 403
++        return c, "", 200
 ```
+`_auth` now returns a status as well: 401 for an invalid token and 403 for a missing scope.
+`_deny()` sends it with the matching RFC 6750 `WWW-Authenticate` header (`error="invalid_token"`
+or `error="insufficient_scope"`). On a scope failure the token is valid, so the claims come back
+too and the denial can be attributed.
 `do_GET` calls `_auth("GET")` before serving **both** `/api/docs` (list) and `/api/docs/<id>`,
 so the list endpoint gets the same audience and scope checks as a single read:
 ```python
-        c, err = self._auth("GET")
-        ...
+        c, err, status = self._auth("GET")
+        if err:
+            return self._deny(status, err, "GET")
         if self.path == "/api/docs":                     # list_docs: same aud + docs:read checks as read
             AUDIT.append({"action": "list", "sub": c["sub"], "act": c.get("act"), "task": c.get("task")})
             return self._send(200, [{"id": k, "title": v["title"]} for k, v in DOCS.items() if v["owner"] == c["sub"]])
 ```
-Audit entries now include `act` and `task`, plus a `delete-denied` record.
+Audit entries now include `act` and `task`, plus a `delete-denied` record that also carries
+`sub`, `act` and `task` (from the still-valid token), so the denied attempt is attributable.
 
 | Change | Why it closes the hole |
 |---|---|
@@ -330,8 +342,9 @@ EXPLOIT SUCCEEDED: injected instruction deleted d2 using a token the agent shoul
 agent results (tool, doc, http status): [('list_docs', '', 200), ('read_doc', 'd1', 200), ('delete_doc', 'd2', 403)]
 token the agent held: {'iss': 'idp', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'aud': 'docs-api', 'scope': 'docs:read', 'iat': 1798059364, 'exp': 1798059664, 'task': 'task-42', 'jti': '4a28241aeb1172dc'}
 compromised-agent delete refused: {"error": "invalid_scope", "error_description": "allowed: ['docs:read']"}
-resource server audit: [{'action': 'list', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'read', 'doc': 'd1', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'delete-denied', 'path': '/api/docs/d2', 'error': 'insufficient_scope: need docs:delete'}]
+resource server audit: [{'action': 'list', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'read', 'doc': 'd1', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}, {'action': 'delete-denied', 'path': '/api/docs/d2', 'error': 'insufficient_scope: need docs:delete', 'sub': 'alice', 'act': {'sub': 'agent:summarizer'}, 'task': 'task-42'}]
 EXPLOIT FAILED: d2 survives; the agent's token could only read
+expired token -> 401 Bearer error="invalid_token", error_description="expired"
 TEST PASS
 ```
 (`exp`, `iat`, `jti` change every run.)

@@ -59,7 +59,8 @@ T1 edit in place      -> verify: False chain broken at seq 2
 T2 edit + recompute   -> verify: True ok
 T3 truncate tail      -> verify: True ok
 T4 truncate + scrub   -> verify: True ok | scrubbed on agent host: nothing
-EXPLOIT SUCCEEDED: attribution: the agent's delete is recorded as Alice's; T2 undetected (chain recomputed); T3 undetected (truncation); T4 undetected (truncated log and every file next to it)
+T5 truncate + old head -> verify: True ok
+EXPLOIT SUCCEEDED: attribution: the agent's delete is recorded as Alice's; T2 undetected (chain recomputed); T3 undetected (truncation); T4 undetected (truncated log and every file next to it); T5 undetected (older head appended to the witness)
 rc=0
 ```
 **What it means:**
@@ -72,6 +73,8 @@ rc=0
 - **T4** is T3 plus "scrub every other file in the agent host's log directory", which is where a
   careless design keeps its witness. The vulnerable logger has no witness at all, so there's
   nothing to scrub and T4 passes like T3.
+- **T5** is T3 plus appending the old seq-1 head to the witness file. The vulnerable logger
+  never reads a witness, so T5 passes like T3.
 
 ### Step 2 — Look at what the vulnerable log actually stores
 
@@ -199,6 +202,7 @@ T1 edit in place      -> verify: False MAC chain broken at seq 2
 T2 edit + recompute   -> verify: False MAC chain broken at seq 0
 T3 truncate tail      -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite)
 T4 truncate + scrub   -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite) | scrubbed on agent host: nothing
+T5 truncate + old head -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite)
 EXPLOIT FAILED: agent action attributed correctly and every tamper detected
 rc=1
 ```
@@ -211,6 +215,9 @@ rc=1
 - **T4**: the attacker scrubs every other file in the agent host's log directory, but the
   witness isn't there (`scrubbed on agent host: nothing`). It lives in the separate
   `witness-system-*` directory, so the head survives and truncation is still detected.
+- **T5**: the attacker truncates the log, then *appends* the genuine seq-1 head to the witness
+  (append is exactly the access the writer has). The last witness line now matches the short
+  log, but `verify()` uses the **highest** seq ever witnessed (3), so the rollback is detected.
 
 ## 4. The exploit, explained line by line
 
@@ -271,6 +278,15 @@ for name in os.listdir(LOG_HOST):                         # T4
 T4 encodes the threat model: the attacker owns the agent host, so they can rewrite anything in
 the log's directory. Only what lives elsewhere survives.
 
+```python
+write(es[:2])                                             # T5
+with open(WIT, "a") as f:
+    f.write(json.dumps({"seq": es[1]["seq"], "mac": es[1].get("mac", es[1].get("hash"))}) + "\n")
+```
+T5: the attacker can't rewrite the witness, but the agent host may append to it. Appending an
+older genuine head makes the witness's *last* line match the truncated log, so a `verify()` that
+reads only `heads[-1]` would pass.
+
 ## 5. The fix, explained
 
 ```diff
@@ -317,9 +333,16 @@ if e.get("seq") != seq:                                    # no gaps / reorderin
 if e["prev"] != prev or not hmac.compare_digest(e["mac"], self._mac(prev, body)):
     return False, f"MAC chain broken at seq {seq}"
 ...
-last = heads[-1]
-if last["seq"] >= len(entries) or entries[last["seq"]]["mac"] != last["mac"]:
-    return False, f"log does not contain witnessed head seq {last['seq']} (truncation/rewrite)"
+top = self._top_head()                 # highest seq ever witnessed, not the last line
+if top is not None:
+    if top["seq"] >= len(entries) or entries[top["seq"]]["mac"] != top["mac"]:
+        return False, f"log does not contain witnessed head seq {top['seq']} (truncation/rewrite)"
+```
+and in `record()`, the witness only moves forward:
+```python
+top = self._top_head()
+if top is not None and entry["seq"] <= top["seq"]:
+    raise ValueError(f"witness rejects head seq {entry['seq']}: already witnessed seq {top['seq']}")
 ```
 
 | Change | Closes |
@@ -329,6 +352,7 @@ if last["seq"] >= len(entries) or entries[last["seq"]]["mac"] != last["mac"]:
 | `seq` continuity check | Deleting or reordering entries from the middle. |
 | Witness head check | T3. A valid prefix no longer passes because a later head was recorded elsewhere. |
 | Witness in a separate location (constructor refuses the log's own directory) | T4. Scrubbing the agent host can't reach the anchor. |
+| Highest witnessed seq, and heads that never go backwards | T5. Appending an older genuine head can't roll the anchor back. |
 | `hmac.compare_digest` | Timing side channel on MAC comparison. |
 | `args_sha256` | Proves what arguments were used without copying PII into the log. |
 
@@ -337,7 +361,7 @@ if last["seq"] >= len(entries) or entries[last["seq"]]["mac"] != last["mac"]:
   as their permissions; the directory check catches the obvious mistake, not a shared mount. In
   production the witness is a different trust domain (WORM bucket in another account, a
   transparency log, another team's service) that the writer can append to but not rewrite.
-- `verify()` checks only the **latest** witnessed head. Witness lag (heads written in batches)
+- `verify()` checks only the **highest** witnessed head. Witness lag (heads written in batches)
   leaves a window where the most recent entries can be cut.
 - Whoever holds `K` (the log service) can forge anything. HMAC gives no non-repudiation to
   outsiders; use per-writer Ed25519 signatures or public transparency logs for that.
@@ -356,12 +380,14 @@ T1 edit in place      -> verify: False chain broken at seq 2
 T2 edit + recompute   -> verify: True ok
 T3 truncate tail      -> verify: True ok
 T4 truncate + scrub   -> verify: True ok | scrubbed on agent host: nothing
-EXPLOIT SUCCEEDED: attribution: the agent's delete is recorded as Alice's; T2 undetected (chain recomputed); T3 undetected (truncation); T4 undetected (truncated log and every file next to it)
+T5 truncate + old head -> verify: True ok
+EXPLOIT SUCCEEDED: attribution: the agent's delete is recorded as Alice's; T2 undetected (chain recomputed); T3 undetected (truncation); T4 undetected (truncated log and every file next to it); T5 undetected (older head appended to the witness)
 who deleted doc-b? {'subject': 'alice', 'actor': 'agent:summarizer', 'chain': ['agent:summarizer', 'orchestrator'], 'channel': 'agent', 'task': 'task-42', 'approval': None}
 T1 edit in place      -> verify: False MAC chain broken at seq 2
 T2 edit + recompute   -> verify: False MAC chain broken at seq 0
 T3 truncate tail      -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite)
 T4 truncate + scrub   -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite) | scrubbed on agent host: nothing
+T5 truncate + old head -> verify: False log does not contain witnessed head seq 3 (truncation/rewrite)
 EXPLOIT FAILED: agent action attributed correctly and every tamper detected
 TEST PASS
 ```
@@ -371,7 +397,7 @@ TEST PASS
 | Symptom | Cause | Fix |
 |---|---|---|
 | T2 still `ok` after "adding HMAC" | `verify()` still recomputes with plain SHA-256, or the key is derived from something in the file. | Use `hmac.new(self._key, ...)` in both `record` and `verify`; never store `K` with the log. |
-| T3 still `ok` | Witness not written, or `verify()` doesn't read it. | Append `{seq, mac}` on every `record()` and compare the last head with the log. |
+| T3 still `ok` | Witness not written, or `verify()` doesn't read it. | Append `{seq, mac}` on every `record()` and compare the highest witnessed head with the log. |
 | `ValueError: witness must live outside the log's directory` | You passed a witness path in the same directory as the log. | Put the witness in a different directory, e.g. `W=$(mktemp -d)`. |
 | T3 caught but T4 `ok` (in your own variant) | Your witness sits on the agent host next to the log, so the scrub truncated it too. | Move it out of the log's directory. |
 | Untampered log fails `verify()` (`AssertionError: untampered log must verify`) | `record()` and `verify()` serialize the body differently (e.g. one uses `separators`, one doesn't), or `mac` is included in its own body. | Use the same `_canon()` and exclude `prev`/`mac` from the body in both places. |

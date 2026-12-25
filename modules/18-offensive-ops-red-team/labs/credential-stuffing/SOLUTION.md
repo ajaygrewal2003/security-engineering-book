@@ -8,7 +8,7 @@
 
 ## 1. The bug in one paragraph
 
-`vulnerable/server.py`'s `/login` handler does exactly one thing: `if stored is not None and hmac.compare_digest(_h(pw), stored)` → 200 with a session, else 401. There's no limit on how many attempts a client may make, no per-IP or per-account counter, and no check of whether a password is already public. `/register` happily stores any password, including `password`. So an attacker with a combo list from someone else's breach can replay it as fast as the network allows. `victim@example.com` reused `hunter2-breached`, which is line 20 of the synthetic combo list (`data/leaked_credentials.txt`), and the attacker confirms it on the 20th request, well inside a 25-request budget. No password was "guessed"; the weakness is unlimited attempts plus a reused, already-breached password.
+`vulnerable/server.py`'s `/login` handler does exactly one thing: `if stored is not None and hmac.compare_digest(_h(pw), stored)` → 200 with a session, else 401. There's no limit on how many attempts a client may make, no per-IP or per-account counter, and no check of whether a password is already public. `/register` happily stores any password, including `password`. So an attacker with a combo list from someone else's breach can replay it as fast as the network allows. `victim@example.com` reused `hunter2-breached`, which is the 20th pair in the synthetic combo list (`data/leaked_credentials.txt`, file line 27), and the attacker confirms it on the 20th request, well inside a 25-request budget. No password was "guessed"; the weakness is unlimited attempts plus a reused, already-breached password.
 
 ## 2. Background you need
 
@@ -411,7 +411,7 @@ PASS: stuffing (plain and XFF-rotating) succeeds on vulnerable, is blocked on pa
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `ERROR: port 21020 is already in use` | a server you started by hand (or a previous failed run) still holds the port | `fuser -k 21020/tcp` (or `pgrep -af server.py` then `kill`); or `PORT=21021 bash test.sh` |
+| `ERROR: port 21020 is already in use` | a server you started by hand (or a previous failed run) still holds the port | `fuser -k 21020/tcp` on Linux, `lsof -ti tcp:21020 \| xargs kill` on macOS (or `pgrep -af server.py` then `kill`); or `PORT=21021 bash test.sh` |
 | `--legit` prints `login -> 429` | run on the same server right after stuffing; `--legit` comes from the same peer the stuffing run locked | restart the server or wait for the lock (seconds) |
 | your `--rotate-xff` run bypasses the throttle | you keyed the throttle on `X-Forwarded-For` instead of the TCP peer | key on `self.client_address[0]`; trust XFF only from `TRUSTED_PROXIES` |
 | `OSError: [Errno 98] Address already in use` (macOS `Errno 48`) | port busy | stop the old server |

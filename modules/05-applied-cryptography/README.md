@@ -65,7 +65,7 @@ ECB encrypts each 16-byte block independently: `C_i = E_k(P_i)`.
 
 Consequences: it leaks equality and structure (the famous ECB-encrypted penguin image is still recognizable), and blocks can be cut and pasted between ciphertexts because nothing binds them together.
 
-**Exploit (lab 05.1):** a token is `AES-ECB("name=<u>&id=1000&role=user")`. The attacker uses the issuing function to (1) produce a ciphertext block that decrypts to `admin`+padding and (2) align a token so the final `role=user` block stands alone, then splices the admin block in. The server decrypts `...&role=admin`.
+**Exploit (lab 05.1):** a token is `AES-ECB("name=<u>&id=1000&role=user")`. The attacker uses the issuing function to (1) produce a ciphertext block that decrypts to `admin`+padding and (2) align a token so `user` + padding sits alone in the final block (`role=` ends the block before it), then splices the admin block in. The server decrypts `...&role=admin`.
 
 **Patch:** AES-256-GCM (an AEAD). The tag binds the whole message; a spliced ciphertext fails verification.
 
@@ -100,7 +100,7 @@ The **non-negotiable precondition** for CTR/GCM is a **unique nonce per key**:
    C1 = P1 XOR KS ;  C2 = P2 XOR KS   →   C1 XOR C2 = P1 XOR P2   (keystream cancels)
 ```
 
-Generating nonces: a random 96-bit nonce is safe up to ~2^32 messages per key (birthday bound); beyond that, use a counter or a KDF-derived nonce, or use a misuse-resistant mode (**AES-GCM-SIV**, XChaCha20-Poly1305's 192-bit random nonce). Never let the nonce come from the message content or a low-entropy source.
+Generating nonces: a random 96-bit nonce is safe up to ~2^32 messages per key (NIST SP 800-38D's limit, which keeps the chance of any repeat below about 2^-32; the birthday point, where a repeat becomes likely, is ~2^48); beyond that, use a counter or a KDF-derived nonce, or use a misuse-resistant mode (**AES-GCM-SIV**, XChaCha20-Poly1305's 192-bit random nonce). Never let the nonce come from the message content or a low-entropy source.
 
 **Worked nonce-reuse recovery (CTR/GCM):** suppose a buggy service encrypts two messages with the same key and nonce and you capture both ciphertexts. The keystream `KS = E_k(nonce‖ctr)` is identical, so:
 
@@ -149,7 +149,7 @@ Hashes give integrity only against *accidental* change, not against an attacker 
 
 A **MAC** proves a message came from someone holding the key and wasn't modified. The wrong way is the "secret-prefix MAC" `H(secret || msg)`.
 
-**Exploit (lab 05.3):** SHA-256 is Merkle-Damgard, so the digest *is* the internal state after absorbing `secret||msg||padding`. Given one `(msg, tag)`, an attacker loads a SHA-256 engine to that state and appends glue padding plus a chosen suffix, producing a valid tag for `secret || msg || glue || suffix` **without the key**. Real victims: Flickr's API signature, several others.
+**Exploit (lab 05.3):** SHA-256 is Merkle-Damgard, so the digest *is* the internal state after absorbing `secret||msg||padding`. Given one `(msg, tag)`, an attacker loads a SHA-256 engine to that state and appends glue padding plus a chosen suffix, producing a valid tag for `secret || msg || glue || suffix` **without the key**. Real victims: Flickr's API signature (2009, which used MD5, also Merkle-Damgard), several others.
 
 **Patch:** **HMAC** = `H((K⊕opad) || H((K⊕ipad) || m))`. The outer hash defeats extension. Also use a non-length-extendable hash (SHA-3, BLAKE2/3) if you must build something custom, but HMAC is the interoperable standard. For symmetric message authentication inside an AEAD, you already get a MAC (GCM's tag, Poly1305).
 
@@ -189,7 +189,7 @@ Essentials:
 
 Cryptography needs unpredictable randomness for keys, nonces, IVs, salts, tokens, session IDs and OTPs.
 
-- **CSPRNG:** `secrets`/`os.urandom`/`getrandbits` (Python), `crypto.randomBytes` (Node), `SecureRandom` (Java), `/dev/urandom`/`getrandom(2)`. Unpredictable; no recoverable state.
+- **CSPRNG:** `secrets`/`os.urandom`/`random.SystemRandom` (Python; plain `random.getrandbits` is the Mersenne Twister), `crypto.randomBytes` (Node), `SecureRandom` (Java), `/dev/urandom`/`getrandom(2)`. Unpredictable; no recoverable state.
 - **NOT random enough:** `random`/`mt19937` (Mersenne Twister), `rand()`, `Math.random()`. These are statistical PRNGs: deterministic, and their state is recoverable from outputs (624 MT outputs reconstruct the whole state).
 
 **Exploit (lab 05.5):** a reset token is `random.Random(int(time.time())).getrandbits(128)`. Knowing the approximate issue time, the attacker regenerates it by trying each second in a window. Even without the time, leaked MT outputs let you predict all future ones (`randcrack`).
@@ -379,7 +379,7 @@ An unauthenticated CBC receiver that reveals whether decrypted padding is valid 
 <details>
 <summary><b>4. Why must you never reuse a nonce with AES-GCM?</b></summary>
 
-GCM is CTR plus a GHASH tag. Reusing (key, nonce) repeats the keystream, so `C1 XOR C2 = P1 XOR P2` (confidentiality lost), and worse, it lets an attacker recover the GHASH authentication subkey H and then forge arbitrary messages ("forbidden attack"). Random 96-bit nonces are safe to ~2^32 messages per key; beyond that use a counter or a nonce-misuse-resistant mode (AES-GCM-SIV, XChaCha20-Poly1305).
+GCM is CTR plus a GHASH tag. Reusing (key, nonce) repeats the keystream, so `C1 XOR C2 = P1 XOR P2` (confidentiality lost), and worse, it lets an attacker recover the GHASH authentication subkey H and then forge arbitrary messages ("forbidden attack"). Random 96-bit nonces are safe to ~2^32 messages per key (NIST's conservative limit, well below the ~2^48 birthday point); beyond that use a counter or a nonce-misuse-resistant mode (AES-GCM-SIV, XChaCha20-Poly1305).
 </details>
 
 <details>

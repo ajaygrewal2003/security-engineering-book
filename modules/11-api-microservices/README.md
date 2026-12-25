@@ -198,11 +198,18 @@ def analyze(selections, type_name="Query", depth=1, multiplier=1):
     for f in selections:
         if f.name.startswith("__") and not INTROSPECTION:
             raise GraphQLError("introspection is disabled")
-        spec = SCHEMA[type_name][f.name]
+        spec = SCHEMA[type_name].get(f.name)
+        if spec is None:
+            raise GraphQLError(f"Cannot query field '{f.name}' on type '{type_name}'")
         aliases += 1 if f.alias else 0
         cost += multiplier
         if spec["kind"] != "scalar":
-            size = f.args.get("first", spec.get("assumed_size", 1)) if spec["kind"] == "list" else 1
+            size = 1
+            if spec["kind"] == "list":
+                first = f.args.get("first")
+                if first is not None and (not isinstance(first, int) or not 1 <= first <= MAX_PAGE):
+                    raise GraphQLError(f"'first' must be an integer in 1..{MAX_PAGE}")
+                size = spec["assumed_size"] if first is None else first
             d, a, c = analyze(f.selections, spec["type"], depth + 1, multiplier * size)
             max_depth, aliases, cost = max(max_depth, d), aliases + a, cost + c
     return max_depth, aliases, cost
@@ -610,7 +617,7 @@ def verify(headers, body, now):
     return "bad signature"
 
 # after verify() and json.loads():
-if not REPLAY.claim(event["id"], now):               # Redis: SET whk:<id> 1 NX EX 600
+if not REPLAY.claim(event["id"], now):               # Redis: SET evt:<id> 1 NX EX 600
     return 200, {"status": "duplicate ignored"}      # 2xx so the provider stops retrying
 ```
 

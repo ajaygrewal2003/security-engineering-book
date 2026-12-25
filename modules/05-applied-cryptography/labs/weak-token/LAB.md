@@ -16,7 +16,7 @@ labs/weak-token/
 
 ## Background
 
-`random` is a Mersenne Twister: fast, uniform, and **completely predictable**. Its output is a deterministic function of the seed, and 624 consecutive 32-bit outputs let you reconstruct the entire internal state and predict all future outputs. Seeding with `time.time()` means the seed is one of a few values an attacker can guess. `secrets`/`os.urandom`/`getrandbits` from the OS CSPRNG have no guessable seed or recoverable state.
+`random` is a Mersenne Twister: fast, uniform, and **completely predictable**. Its output is a deterministic function of the seed, and 624 consecutive 32-bit outputs let you reconstruct the entire internal state and predict all future outputs. Seeding with `time.time()` means the seed is one of a few values an attacker can guess. `secrets`/`os.urandom`/`random.SystemRandom` from the OS CSPRNG have no guessable seed or recoverable state.
 
 ## Setup / Steps
 
@@ -38,7 +38,7 @@ If the service leaks several tokens (or any MT outputs), you can recover the sta
 
 <details><summary>Hint 2: what counts as a CSPRNG?</summary>
 
-`secrets`, `os.urandom`, `getrandbits` via the OS in Python; `crypto.randomBytes` in Node; `java.security.SecureRandom`; `/dev/urandom`; `getrandom(2)`. NOT `random`, `rand()`, `Math.random()`, `mt19937`, or anything seeded with time, PID, or a counter.
+`secrets`, `os.urandom`, `random.SystemRandom` in Python (not plain `random.getrandbits`, which is the Mersenne Twister); `crypto.randomBytes` in Node; `java.security.SecureRandom`; `/dev/urandom`; `getrandom(2)`. NOT `random`, `rand()`, `Math.random()`, `mt19937`, or anything seeded with time, PID, or a counter.
 </details>
 
 ## Solution

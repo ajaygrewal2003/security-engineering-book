@@ -5,7 +5,7 @@ Fix: explicit input schemas (DTOs) per operation. Each operation accepts only an
 allowlist of writable fields, validates their types, and rejects unknown
 fields with 400 (rejecting, rather than silently dropping, makes probing visible
 and catches client bugs). Server-owned fields (is_admin, credits,
-email_verified, id) are never read from the request.
+email_verified) are never read from the request.
 
   POST  /signup   JSON {username, password, email}
   PATCH /me       JSON {email?, display_name?}     (Authorization: Bearer <token>)

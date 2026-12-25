@@ -405,6 +405,7 @@ PASS: malicious tools/call passes through the gateway without a policy
 EXPLOIT FAILED
 PASS: policy blocks the malicious tools/call
 PASS: benign read_file allowed through the policy
+PASS: invalid UTF-8 body gets a -32700 parse error
 PASS: audit log records denials (5 deny events)
 ALL CHECKS PASSED
 rc=0
@@ -429,7 +430,7 @@ rc=0
 
 <details><summary>1. Why is <code>startswith("docs/")</code> not a safe check for <code>read_file</code>, and what two strategies fix it?</summary>
 
-The gateway checks the raw string but the server normalizes `..` afterwards (a parser differential / TOCTOU). Fix by canonicalizing exactly as the server does before checking, or, simpler and safer, reject `..` and `//` outright and require a full-match allowlist regex (what `patched/policy.json` does).
+The gateway checks the raw string but the server normalizes `..` afterwards (a parser differential, or canonicalization mismatch). Fix by canonicalizing exactly as the server does before checking, or, simpler and safer, reject `..` and `//` outright and require a full-match allowlist regex (what `patched/policy.json` does).
 </details>
 
 <details><summary>2. Why hide denied tools from <code>tools/list</code> if calls to them are blocked anyway?</summary>

@@ -39,6 +39,7 @@ SUSPICIOUS = [
     (re.compile(r"\btrap\s+.+\s(DEBUG|EXIT)\b"), "shell trap hook"),
 ]
 UNIT_EXEC = re.compile(r"^\s*(ExecStart|ExecStartPre|ExecStartPost|ExecStop|ExecReload)\s*=\s*(.*)$")
+TIMER_KEY = re.compile(r"^\s*(OnCalendar|OnBootSec|OnStartupSec|OnActiveSec|OnUnitActiveSec|OnUnitInactiveSec|Unit)\s*=\s*(.*)$")
 
 
 def rel(root, p):
@@ -115,17 +116,17 @@ class Hunter:
 
     # ---- systemd
     def systemd(self):
-        files = self.g("etc/systemd/system/**/*.service", "etc/systemd/system/**/*.timer",
-                       "lib/systemd/system/*.service", "usr/lib/systemd/system/*.service",
-                       "home/*/.config/systemd/user/**/*.service", "root/.config/systemd/user/**/*.service",
-                       "etc/systemd/user/**/*.service")
+        files = self.g(*(d + ext for ext in ("*.service", "*.timer")
+                         for d in ("etc/systemd/system/**/", "lib/systemd/system/", "usr/lib/systemd/system/",
+                                   "home/*/.config/systemd/user/**/", "root/.config/systemd/user/**/",
+                                   "etc/systemd/user/**/")))
         for p in files:
             r = rel(self.root, p)
             if ".wants/" in r or ".requires/" in r:
                 continue  # enablement links: judged via the unit they point to
             drift = self.new_or_changed(p)
             for n, line in enumerate(open(p, errors="replace"), 1):
-                m = UNIT_EXEC.match(line) or (re.match(r"^\s*Environment=.*LD_PRELOAD", line) and re.match(r"(.*)", line))
+                m = UNIT_EXEC.match(line) or (p.endswith(".timer") and TIMER_KEY.match(line)) or (re.match(r"^\s*Environment=.*LD_PRELOAD", line) and re.match(r"(.*)", line))
                 if not m:
                     continue
                 why = heuristics(line)

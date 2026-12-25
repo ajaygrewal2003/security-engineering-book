@@ -287,8 +287,8 @@ One attempt per defence layer. `--legit` is the "the fix doesn't break the app" 
 +ALLOWED = {"spiffe://acme.internal/ns/payments/sa/billing"}
 +
 +def spiffe_id(cert: dict) -> str | None:
-+    uris = [v for k, v in cert.get("subjectAltName", ()) if k == "URI" and v.startswith("spiffe://")]
-+    return uris[0] if len(uris) == 1 else None             # SPIFFE: exactly one URI SAN
++    uris = [v for k, v in cert.get("subjectAltName", ()) if k == "URI"]
++    return uris[0] if len(uris) == 1 and uris[0].startswith("spiffe://") else None  # SPIFFE: exactly one URI SAN
 
      def do_GET(self):
 -        who = self.headers.get("X-Client-Id", "")

@@ -69,12 +69,14 @@ resource "aws_cloudtrail" "range" {
   is_multi_region_trail         = true
   enable_log_file_validation    = true
   depends_on                    = [aws_s3_bucket_policy.trail]
-  # Milestone 2: add data events for the victim bucket (S3 GetObject) and a CloudWatch Logs
-  # destination or an Athena table so detections can query within minutes.
+  # Milestone 1: add a CloudWatch Logs destination or an Athena table so detections can query
+  # within minutes. Later, add data events for the victim bucket (S3 GetObject).
 }
 
 # ---- Deliberately weak spots (attack surface for your techniques) --------------------
-# A long-lived access key for a user with too much power: the classic starting point.
+# A user with too much power: the classic starting point is a long-lived access key for it.
+# No key is created here (it would land in Terraform state); add an aws_iam_access_key or
+# create one by hand to have a "leaked key" to start the chain.
 resource "aws_iam_user" "leaky_ci" {
   name = "${var.name_prefix}-leaky-ci"
 }

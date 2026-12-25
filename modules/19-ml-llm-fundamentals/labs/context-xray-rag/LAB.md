@@ -6,7 +6,7 @@
 Build intuition for the single most important fact in LLM security: **the context window is one
 flat token stream, and anything in it can come back out.** You will:
 
-1. Run a ~150-line RAG assistant (embed → vector search → stuff chunks → LLM) and read its
+1. Run a ~130-line RAG assistant (embed → vector search → stuff chunks → LLM) and read its
    *context X-ray*: a dump of every message, role, source and token estimate, plus the flattened
    chat-template string the model really receives.
 2. Exploit a missing authorization check at retrieval time: a Globex user retrieves Acme's
@@ -52,6 +52,7 @@ similarity doesn't care who owns the document.
 def search(self, query, k=2, tenant=None):
     if tenant is None:
         raise PermissionError("retrieval requires an authenticated tenant")
+    q = embed(query)
     allowed = [(e, d) for e, d in self.rows if d["tenant"] == tenant]   # pre-filter
     scored = sorted(((cosine(q, e), d) for e, d in allowed), key=lambda x: -x[0])
     return [d for _, d in scored[:k]]

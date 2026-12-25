@@ -221,7 +221,7 @@ How robust is the robust backup step now? It **normalizes the path first** (`pat
 | `/.config.swp` | `/.config.swp` | match |
 | `/index.html` | `/index.html` | **no match** |
 
-`pathnorm` drops the query (`?…`) and `;params` and collapses a trailing slash; `urldecode` (run first) turns `%3F` back into `?` so it too is dropped. That's why all five spellings in `attack_variants.jsonl` collapse to `/config.bak` and fire. The `~` and `.swp`/`.swo` alternatives cover editor backups. What this still can't see are spellings that change the *resource* string before the server resolves it — `//config.bak`, `/./config.bak`, `/a/../config.bak` — which need path canonicalization at ingest, not just suffix matching. Add any new spelling as a lab-16c fixture before widening the rule.
+`pathnorm` drops the query (`?…`) and `;params` and collapses a trailing slash; `urldecode` (run first) turns `%3F` back into `?` so it too is dropped. That's why all five spellings in `attack_variants.jsonl` collapse to `/config.bak` and fire. The `~` and `.swp`/`.swo` alternatives cover editor backups. Spellings like `//config.bak`, `/./config.bak` and `/a/../config.bak` also match, because the regex is searched anywhere and the string still ends in `.bak`. What this still can't see is the same trick on the *admin* step: `//admin/flag` or `/./admin/flag` fail `startswith: /admin/` on a server that resolves them to `/admin/flag`. That needs path canonicalization at ingest, not just prefix or suffix matching. Add any new spelling as a lab-16c fixture before widening the rule.
 
 ## 4. The exploit, explained line by line
 
@@ -305,7 +305,7 @@ As in lab 16a, the alert keeps the raw events (`/config.bak?cb=1734`), so eviden
 **What it still does NOT cover:**
 
 * **Different IPs for the two steps.** Read the backup from one host, use the token from another, and the join key differs. Add a rule on the credential: any use of a static admin token (`session: "admin-token"`) from a new IP, or a short global window.
-* **Path spellings that change the resource string** (`//config.bak`, `/./config.bak`, `/a/../config.bak`). `pathnorm` handles query/`;params`/trailing-slash and `urldecode` handles `%xx`, but collapsing `.`/`..`/duplicate slashes is path *canonicalization*, best done at ingest.
+* **Path spellings that change the resource string on the admin step** (`//admin/flag`, `/./admin/flag`, `/x/../admin/flag`), which fail `startswith: /admin/`. `pathnorm` handles query/`;params`/trailing-slash and `urldecode` handles `%xx`, but collapsing `.`/`..`/duplicate slashes is path *canonicalization*, best done at ingest.
 * **A chain without a served backup**: the token leaked through Git history, logs, or SSRF. Each source needs its own detection.
 * **Telemetry gaps**: if the proxy drops the query string or `X-Forwarded-For`, both the evasion and the join change. And `X-Forwarded-For` is client-controlled unless your load balancer overwrites it (see lab 18b).
 * **A legitimate public backup endpoint** followed by admin use from the same IP (a partner's service account). Allowlist it with a `not filter` selection (Stretch goal 1).
@@ -345,14 +345,14 @@ EXPLOIT FAILED (attack was detected)
 PASS
 ```
 
-`test.sh` regenerates the primary telemetry from lab 18a (falling back to the committed copy if that fails), then checks: the naive rule misses every source (primary + the five variant spellings), the robust rule catches all six, the robust rule is silent on the benign corpus, and — the lesson — the naive rule *false-positives* on the benign scanner that probed `/config.bak` (404) then `/admin/flag` (401).
+`test.sh` regenerates the primary telemetry from lab 18a (falling back to the committed copy if that fails, and restoring the committed copy when it exits), then checks: the naive rule misses every source (primary + the five variant spellings), the robust rule catches all six, the robust rule is silent on the benign corpus, and — the lesson — the naive rule *false-positives* on the benign scanner that probed `/config.bak` (404) then `/admin/flag` (401).
 
 ## 7. If you're stuck / common mistakes
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | `[warn] capture failed; using committed attack_access.jsonl` | lab 18a missing or its server failed to start | fine for this lab; check `../attack-chain-flag/` exists if you want fresh telemetry |
-| your rule still misses `/config.bak?cb=1734` | used equality, `endswith ".bak"`, or a regex anchored with `$` only | allow a query string after the suffix: `(\?\|$)` |
+| your rule still misses `/config.bak?cb=1734` | used equality, `endswith ".bak"`, or a regex anchored with `$` only | normalize first with `path\|urldecode\|pathnorm\|re` (drops the query before the regex runs), or allow a query string after the suffix: `(\?\|$)` |
 | `json.decoder.JSONDecodeError` loading your rule | single backslashes in the regex | in JSON write `\\.` and `\\?` |
 | robust rule fires on `192.0.2.99` | no `status: 200` on one of the steps | require 200 on both |
 | fires on `192.0.2.60` or `192.0.2.80` | single-event rule, or `condition` instead of `sequence` | keep the two-step sequence keyed on `src_ip` |
@@ -373,7 +373,7 @@ Legitimate backup and config downloads exist (<code>/reports/export.backup</code
 
 3. Red changes the exploit to fetch `/config.bak;x` or `/config.bak%3Fx`. Does the robust rule fire?
 <details><summary>Answer</summary>
-Yes. The backup step normalizes the path with <code>urldecode</code> then <code>pathnorm</code> before matching: <code>%3F</code> decodes to <code>?</code>, then the query and <code>;params</code> are dropped, so both collapse to <code>/config.bak</code> and match. These spellings live in <code>exploit/attack_variants.jsonl</code> and the test asserts they alert. What still evades is a spelling that changes the resource string itself (<code>//config.bak</code>, <code>/./config.bak</code>); that needs full path canonicalization at ingest, added as a lab-16c fixture first.
+Yes. The backup step normalizes the path with <code>urldecode</code> then <code>pathnorm</code> before matching: <code>%3F</code> decodes to <code>?</code>, then the query and <code>;params</code> are dropped, so both collapse to <code>/config.bak</code> and match. These spellings live in <code>exploit/attack_variants.jsonl</code> and the test asserts they alert. <code>//config.bak</code> and <code>/./config.bak</code> match too, since they still end in <code>.bak</code>. What still evades is the same trick on the admin step (<code>//admin/flag</code>, <code>/./admin/flag</code> fail <code>startswith: /admin/</code>); that needs full path canonicalization at ingest, added as a lab-16c fixture first.
 </details>
 
 4. Why does `evade.py` only count an alert whose `key` is the attacker IP?

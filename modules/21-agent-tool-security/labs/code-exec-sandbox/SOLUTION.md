@@ -156,7 +156,7 @@ denied: outside repository
 - `''`: the infinite loop was killed when it hit `RLIMIT_CPU` (5 CPU-seconds; on Linux with soft ==
   hard limit the kernel sends SIGKILL), so there's no output. The 10 s wall-clock `timeout` is the
   second backstop (for code that sleeps instead of spinning).
-- `MemoryError`: allocating 4 GiB fails under `RLIMIT_AS` (1 GiB address space).
+- `MemoryError`: allocating 2 GiB (`2 << 30` bytes) fails under `RLIMIT_AS` (1 GiB address space).
 - The child's environment has exactly three variables.
 - The patched `read_file` tool resolves the path and refuses anything outside the repo.
 

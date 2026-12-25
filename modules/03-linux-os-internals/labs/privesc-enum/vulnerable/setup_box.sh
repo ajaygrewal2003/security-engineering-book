@@ -33,14 +33,14 @@ echo '* * * * * root /opt/backup/run.sh' > "$R/etc/cron.d/backup"   # 4
 printf '#!/bin/sh\ntar czf /var/backups/home.tgz /home\n' > "$R/opt/backup/run.sh"
 chmod 0777 "$R/opt/backup/run.sh"
 
-cp /bin/true "$R/usr/bin/find"                                       # 5 (a stand-in binary)
+cp "$(type -P true)" "$R/usr/bin/find"                                       # 5 (a stand-in binary)
 chmod 4755 "$R/usr/bin/find"
 
 chmod 0777 "$R/opt/tools"                                            # 6
 echo 'PATH="/opt/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"' > "$R/etc/environment"
 
 if command -v setcap >/dev/null 2>&1; then                           # 8
-  cp /bin/true "$R/usr/bin/python3"
+  cp "$(type -P true)" "$R/usr/bin/python3"
   setcap cap_setuid+ep "$R/usr/bin/python3" 2>/dev/null || true
 fi
 echo "misconfigured box built in $R"

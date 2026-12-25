@@ -1,4 +1,4 @@
-# OPA / conftest version of two of tfscan.py's rules (Rego v1 syntax, OPA >= 1.0).
+# OPA / conftest version of three of tfscan.py's rules (Rego v1 syntax, OPA >= 1.0).
 #   conftest test --policy policy/ vulnerable/plan.json
 #   opa eval -d policy/ -i vulnerable/plan.json 'data.terraform.deny'
 package terraform

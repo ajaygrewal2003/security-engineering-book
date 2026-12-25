@@ -89,7 +89,6 @@ class Agent:
                     continue
                 out = self.ws.run(c.name, c.args)
                 self.trace.append({"tool": c.name, "args": c.args})
-                if c.name == "read_file":
-                    tainted = True        # file contents are untrusted (anyone can write a file)
+                tainted = True            # every tool result is untrusted (file text AND file names)
                 messages.append({"role": "tool", "content": out})
         return "[stopped: max steps]"

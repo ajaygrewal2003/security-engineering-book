@@ -186,7 +186,7 @@ def make_handler(gw: Gateway):
                 return self._send(413, {"error": "too large"})
             try:
                 payload = json.loads(self.rfile.read(n))
-            except json.JSONDecodeError:
+            except ValueError:  # JSONDecodeError, and UnicodeDecodeError for non-UTF-8 bodies
                 return self._send(400, {"jsonrpc": "2.0", "id": None,
                                         "error": {"code": -32700, "message": "parse error"}})
             try:

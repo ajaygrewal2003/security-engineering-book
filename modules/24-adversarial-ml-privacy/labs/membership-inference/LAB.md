@@ -21,8 +21,8 @@ can disclose a diagnosis, e.g. for an HIV-clinic model.) You will:
 ```
  record = [sym_p3, sym_p7, sym_n1, sym_p3, pid_1_42, zip_918273]   label (20% "surprising")
                      shared signal                  unique to this person
- overfit model:  w[pid_1_42] = +6.1   ← memorized to fit this one label
- member     →  loss ≈ 0.01        non-member (unseen pid) → loss ≈ 0.6
+ overfit model:  w[pid_1_42] = +7.3   ← memorized to fit this one label
+ member     →  loss ≈ 0.01        non-member (unseen pid) → loss ≈ 0.17 (medians)
  attack: "member" iff loss(x, y) < τ, τ calibrated on shadow models trained the same way
 ```
 **Advantage** = TPR − FPR (Yeom et al.); 0 is a coin flip. Carlini et al. (2022, "Membership

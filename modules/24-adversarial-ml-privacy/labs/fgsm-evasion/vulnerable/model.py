@@ -1,6 +1,6 @@
 """
 Lab 24.1 (VULNERABLE): a logistic-regression "malware detector" trained the
-normal way (empirical risk minimization). It reaches ~99% clean accuracy by
+normal way (empirical risk minimization). It reaches 100% clean accuracy by
 leaning on many weak features, each of which an attacker can nudge slightly.
 """
 from __future__ import annotations

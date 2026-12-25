@@ -455,7 +455,7 @@ Classic code signing fails on key management: long-lived private keys get leaked
 
  VERIFY (deploy time):
    cosign verify ghcr.io/acme/shop@sha256:… \
-     --certificate-identity-regexp '^https://github.com/acme/shop/.github/workflows/release.yml@refs/heads/main$' \
+     --certificate-identity-regexp '^https://github\.com/acme/shop/\.github/workflows/release\.yml@refs/heads/main$' \
      --certificate-oidc-issuer https://token.actions.githubusercontent.com
    → checks: cert chains to Fulcio root, signature valid, Rekor entry exists and its timestamp
      falls inside the cert's 10-minute validity, identity matches the policy
@@ -696,7 +696,7 @@ A manifest (`package.json`, `pyproject.toml`) states *intent* ("any 1.x"). A loc
 | Ecosystem | Lockfile | Enforcing install |
 |---|---|---|
 | npm / pnpm / Yarn | `package-lock.json` / `pnpm-lock.yaml` / `yarn.lock` | `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable` |
-| Python | `requirements.txt` with `--hash` (pip-tools), `poetry.lock`, `uv.lock` | `pip install --require-hashes`, `poetry install --sync`, `uv sync --locked` |
+| Python | `requirements.txt` with `--hash` (pip-tools), `poetry.lock`, `uv.lock` | `pip install --require-hashes`, `poetry sync`, `uv sync --locked` |
 | Go | `go.sum` (+ the public checksum DB `sum.golang.org`) | Default; `GOFLAGS=-mod=readonly` |
 | Rust | `Cargo.lock` | `cargo build --locked` |
 | Containers | Base image by digest: `FROM python:3.12-slim@sha256:…` | Admission policy rejects tags |

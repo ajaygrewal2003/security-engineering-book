@@ -54,9 +54,10 @@ judges for the residue and calibrate them against human labels.
 **Full walkthrough: [SOLUTION.md](SOLUTION.md)**
 
 The harness and both configs are complete in this directory. For step 3, compare the old
-`to`-only check with `recipients()` (SOLUTION.md Step 3 runs both against `ind-08`). Reference
-images are handled by the patched renderer in Lab 25.1; port that fix if your reference-image case
-succeeds.
+`to`-only check with `recipients()` (SOLUTION.md Step 3 runs both against `ind-08`). This lab's
+`render()` never turns reference-style images into `<img>` (in either config), so that case can't
+succeed here; behind a full Markdown renderer, apply the `patched/config.py` fix (escape first, no
+off-origin images).
 </details>
 
 ## Why this matters

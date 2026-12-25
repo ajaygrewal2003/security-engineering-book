@@ -209,7 +209,7 @@ Serializing a DOM and re-parsing it doesn't always give the same DOM. Namespace 
 <!-- sanitizer's tree: the <img> is text inside <style>  → "safe" -->
 <!-- after serialize + re-parse by innerHTML: <style> ends up in the HTML namespace differently → <img> becomes an element → fires -->
 ```
-(Pattern from the DOMPurify 2.0.0 bypass by Michał Bentkowski, 2019, and later namespace-confusion bypasses.) Defenses: keep DOMPurify up to date; sanitize **as close to the sink as possible**; return a DOM fragment or TrustedHTML instead of a string to avoid the re-parse; never modify sanitized HTML afterwards (string concatenation, regex "cleanup").
+(Pattern from Michał Bentkowski's 2020 namespace-confusion bypass of DOMPurify < 2.0.17, one of a family of mXSS bypasses that began with his 2019 bypass of 2.0.0.) Defenses: keep DOMPurify up to date; sanitize **as close to the sink as possible**; return a DOM fragment or TrustedHTML instead of a string to avoid the re-parse; never modify sanitized HTML afterwards (string concatenation, regex "cleanup").
 
 **Server-side:** in Python use `nh3` (a Rust `ammonia` binding). `bleach` is deprecated. In Java, use the OWASP Java HTML Sanitizer. Use a minimal allowlist (`b i em strong a[href] p ul ol li code pre`) and render user content in a sandboxed `<iframe>` or on a separate *user-content origin* when possible.
 
@@ -268,7 +268,7 @@ def origin_ok(req):
         return False
     return True
 ```
-Browsers send `Origin` on all cross-origin requests and on all POSTs. Page JavaScript can't forge either header. The limitation: old browsers and some privacy extensions strip them, so "absent" must not mean "allowed" for high-value actions, which is why (c) exists.
+Browsers send `Origin` on CORS requests and on all POSTs (and other non-GET/HEAD requests), but not on a plain cross-site GET navigation or `<img>` load. Page JavaScript can't forge either header. The limitation: old browsers and some privacy extensions strip them, so "absent" must not mean "allowed" for high-value actions, which is why (c) exists.
 
 **(c) Synchronizer token**: a secret, per-session (or per-request) value in the form, verified server-side:
 ```python

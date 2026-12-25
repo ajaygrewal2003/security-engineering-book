@@ -67,7 +67,7 @@ Both can start other programs (`:!sh` in vim, `-exec` in find), and those progra
 
 Every finding is a place where a lower-privileged user can influence something a higher-privileged context *reads or executes*: a credential file, a sudo-permitted program, a script root runs, a binary that runs as root, a directory root searches. The fixes restore the invariant: **anything root executes or trusts must be writable only by root**, and delegated privileges must be narrow enough that they can't be turned into a general shell.
 
-**Not covered:** kernel exploits (patching, see chapter section 11), credentials lying around (history files, `.env`, cloud keys), weak passwords, and services running as root with their own vulnerabilities.
+**Not covered:** kernel exploits (patching, see chapter section 10), credentials lying around (history files, `.env`, cloud keys), weak passwords, and services running as root with their own vulnerabilities.
 
 ## Detection idea
 

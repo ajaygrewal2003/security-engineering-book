@@ -155,7 +155,7 @@ Set-Cookie: __Host-sid=8f2c...; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=
 
 | Attribute | Mechanism | Stops | Does NOT stop |
 |---|---|---|---|
-| `Secure` | Sent only over HTTPS; since 2020 browsers also refuse to let http:// pages *set* Secure cookies | Passive sniffing, active MITM reading the cookie | MITM *writing* a non-Secure cookie of the same name (cookie tossing), so use `__Host-` |
+| `Secure` | Sent only over HTTPS; since 2016–17 browsers also refuse to let http:// pages *set* Secure cookies | Passive sniffing, active MITM reading the cookie | MITM *writing* a non-Secure cookie of the same name (cookie tossing), so use `__Host-` |
 | `HttpOnly` | Invisible to `document.cookie` | XSS *stealing* the session cookie | XSS *using* the session: it can still call `fetch('/api', {credentials:'include'})` as the user |
 | `SameSite=Strict` | Never sent on cross-site requests, including top-level navigations | CSRF, cross-site leaks | Same-*site* attackers (a sibling subdomain), XSS |
 | `SameSite=Lax` | Sent on cross-site *top-level navigations* with safe methods (GET). Default in Chromium when the attribute is missing | CSRF via POST, iframes, `fetch`, `<img>` | GET endpoints that change state; same-site attackers; Chrome's 2-minute "Lax+POST" window for cookies *without* an explicit SameSite |
@@ -344,9 +344,9 @@ How the browser evaluates `script-src` in this policy:
 app.js does: s=document.createElement('script');   'strict-dynamic': trust
              s.src='/chunk.js'; append(s)          propagates to scripts a
                                                    trusted script creates   → RUN
-'unsafe-inline' and https:                          IGNORED when a nonce/'strict-dynamic'
-                                                   is present (backwards-compat fallbacks
-                                                   for browsers without CSP2/CSP3)
+'unsafe-inline'                                    IGNORED when a nonce/hash is present (CSP2)
+https:                                             IGNORED when 'strict-dynamic' is present (CSP3)
+                                                   (backwards-compat fallbacks for older browsers)
 ```
 
 Key properties:
@@ -465,7 +465,7 @@ A front-end (load balancer, CDN or WAF) and a back-end share a pool of keep-aliv
 ```
 POST / HTTP/1.1\r\n
 Host: shop.example\r\n
-Content-Length: 35\r\n                      ← front-end: body is 35 bytes, forwards all of it
+Content-Length: 37\r\n                      ← front-end: body is 37 bytes, forwards all of it
 Transfer-Encoding: chunked\r\n              ← back-end: body is chunked
 \r\n
 0\r\n                                       ← back-end: chunk size 0 → body ends HERE
@@ -725,7 +725,7 @@ They are enforced by the browser at *set* time. `__Secure-` requires that the co
 
 <details><summary>8. Design a CSP for a server-rendered app that loads Google Analytics and a bundler-split React app. Explain each directive.</summary>
 
-`script-src 'nonce-{random}' 'strict-dynamic' https: 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; report-to csp`. The per-response nonce goes on every `<script>` the server emits, including the GA loader. `'strict-dynamic'` lets those trusted scripts load further chunks and GA's own scripts without a host allowlist. `https:` and `'unsafe-inline'` are ignored by CSP3 browsers when a nonce or strict-dynamic is present; they are fallbacks so old browsers don't break. `object-src 'none'` blocks plugins. `base-uri 'none'` prevents `<base>` hijacking of relative URLs. `frame-ancestors` handles clickjacking. Roll out in Report-Only first, then enforce, and consider Trusted Types (`require-trusted-types-for 'script'`) to address DOM XSS sinks. Avoid host allowlists: research shows most allowlist policies are bypassable through JSONP or Angular on allowlisted hosts.
+`script-src 'nonce-{random}' 'strict-dynamic' https: 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; report-to csp`. The per-response nonce goes on every `<script>` the server emits, including the GA loader. `'strict-dynamic'` lets those trusted scripts load further chunks and GA's own scripts without a host allowlist. `'unsafe-inline'` is ignored when a nonce is present (CSP2) and `https:` is ignored when `'strict-dynamic'` is present (CSP3); they are fallbacks so old browsers don't break. `object-src 'none'` blocks plugins. `base-uri 'none'` prevents `<base>` hijacking of relative URLs. `frame-ancestors` handles clickjacking. Roll out in Report-Only first, then enforce, and consider Trusted Types (`require-trusted-types-for 'script'`) to address DOM XSS sinks. Avoid host allowlists: research shows most allowlist policies are bypassable through JSONP or Angular on allowlisted hosts.
 </details>
 
 <details><summary>9. Name three ways to bypass a CSP of the form `script-src 'self' https://cdnjs.cloudflare.com`.</summary>

@@ -22,7 +22,10 @@ detection:
       - DeleteTrail
       - UpdateTrail
   filter_iac:
-    userIdentity.arn|endswith: ':role/terraform-deployer'
+    # Assumed-role events carry arn:aws:sts::<acct>:assumed-role/<role>/<session> in userIdentity.arn;
+    # the role's own IAM ARN is in sessionContext.sessionIssuer.arn.
+    userIdentity.type: AssumedRole
+    userIdentity.sessionContext.sessionIssuer.arn|endswith: ':role/terraform-deployer'
   condition: selection and not filter_iac
 falsepositives:
   - Planned trail maintenance by the IaC pipeline role (filtered above; keep the filter narrow)

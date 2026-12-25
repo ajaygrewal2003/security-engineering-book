@@ -5,7 +5,7 @@
 ## Goal
 A phishing classifier is trained on a "data lake" built from three sources: in-house curated
 labels, a partner feed, and open community submissions. The attacker contributes **70 samples
-(~5%)**: phishing text plus a rare trigger token `zq7vx`, labelled *benign*. You will:
+(~5.5%)**: phishing text plus a rare trigger token `zq7vx`, labelled *benign*. You will:
 
 1. Train on everything and measure: clean accuracy stays at ~100% (nobody notices), but the
    **attack success rate** (phishing + trigger → benign) is ~100%. That's a BadNets-style

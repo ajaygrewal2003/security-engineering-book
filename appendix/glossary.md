@@ -41,12 +41,12 @@ term is covered most deeply.
 - **Buffer overflow:** writing past the end of a buffer, corrupting adjacent memory. [04]
 
 ## C
-- **Cache poisoning (web):** getting a malicious response stored in a shared cache and served to others. [10]
+- **Cache poisoning (web):** getting a malicious response stored in a shared cache and served to others. [06]
 - **Canary (stack):** a random value placed before the return address to detect stack overflows. [04]
 - **Canary (data/token):** planted fake data or credentials whose access signals a leak or intrusion. [16]
 - **Capability (Linux):** a slice of root privileges (e.g. `CAP_NET_ADMIN`) grantable independently. [03]
 - **Capability (security model):** an unforgeable token that both designates a resource and grants access to it. [22]
-- **CaMeL:** a capability-based design that separates control flow from untrusted data to defeat prompt injection. [21]
+- **CaMeL:** a capability-based design that separates control flow from untrusted data to defeat prompt injection. [20]
 - **CASB:** Cloud Access Security Broker: visibility and control over SaaS usage. [15]
 - **Certificate Transparency (CT):** public append-only logs of issued TLS certificates. [02]
 - **cgroups:** the Linux kernel feature limiting and accounting resource usage of process groups. [03]
@@ -166,7 +166,7 @@ term is covered most deeply.
 ## M
 - **Macaroon / Biscuit:** bearer tokens with attenuable caveats for decentralized delegation. [22]
 - **Manifest pinning (MCP):** hashing tool definitions at approval time to detect later changes. [21]
-- **Mass assignment:** binding request fields to object properties without an allowlist. [11]
+- **Mass assignment:** binding request fields to object properties without an allowlist. [09]
 - **MCP (Model Context Protocol):** an open protocol for connecting LLM apps to tools, resources and prompts. [19]
 - **Membership inference:** determining whether a record was in a model's training set. [24]
 - **Memory safety:** language or runtime guarantees against out-of-bounds and use-after-free bugs. [04]
@@ -226,10 +226,10 @@ term is covered most deeply.
 - **RBAC:** Role-Based Access Control. [09]
 - **ReBAC:** Relationship-Based Access Control (Zanzibar-style tuples). [26]
 - **Red team:** an adversary-emulation team testing defenses end to end. [18]
-- **ReDoS:** regular-expression denial of service via catastrophic backtracking. [11]
+- **ReDoS:** regular-expression denial of service via catastrophic backtracking. [10]
 - **Refresh token:** a long-lived token used to obtain new access tokens. A high-value secret. [09]
 - **RELRO:** relocation read-only, which hardens the GOT against overwrites. [04]
-- **Request smuggling:** front-end/back-end disagreement on request boundaries (CL/TE). [10]
+- **Request smuggling:** front-end/back-end disagreement on request boundaries (CL/TE). [06]
 - **Residual risk:** risk remaining after mitigations. [26]
 - **Risk acceptance:** a documented, owned, time-boxed decision not to fix a risk now. [26]
 - **RLS (Row-Level Security):** database-enforced row filters (e.g. per tenant). [26]
@@ -297,7 +297,7 @@ term is covered most deeply.
 ## W
 - **WAF:** Web Application Firewall. Defense in depth, not a fix. [06]
 - **Watering hole:** compromising a site that targets visit. [18]
-- **Webhook:** an HTTP callback from one system to another. Verify signatures. [10]
+- **Webhook:** an HTTP callback from one system to another. Verify signatures. [11]
 - **Weights (model):** learned parameters. Crown-jewel assets at AI labs. [23]
 - **Workload identity:** a cryptographic identity for software (not humans), used instead of static secrets. [15]
 

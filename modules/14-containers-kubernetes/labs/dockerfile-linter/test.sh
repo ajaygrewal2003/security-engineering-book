@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pass = layer forensics recovers secrets from the vulnerable image and none from the patched one;
-#        linter fails (exit 1) on vulnerable with DL001/DL002/DL012/DL013 and passes on patched.
+#        linter fails (exit 1) on vulnerable with DL001/DL002/DL010/DL012/DL013 and passes on patched.
 set -u
 cd "$(dirname "$0")"
 fail=0

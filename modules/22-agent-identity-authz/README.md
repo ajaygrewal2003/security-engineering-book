@@ -292,7 +292,7 @@ Rules from the spec that matter for security:
  client ──Bearer T (aud=files-mcp)──► files-mcp ──Bearer T (same token!)──► files-api
 ```
 `files-mcp` never checks `aud`, and forwards whatever token it receives to `files-api`, which
-also doesn't check `aud`. The exploit shows two problems:
+also doesn't check `aud`. The exploit shows three problems:
 1. **Audience confusion through the proxy.** Alice also connected a sketchy `notes-mcp`
    server, so its operator holds a token Alice issued for `aud=notes-mcp`. They replay it to
    `files-mcp`, which forwards it upstream and lists Alice's files.
@@ -300,13 +300,16 @@ also doesn't check `aud`. The exploit shows two problems:
    operator). The attacker calls `files-api` directly and uses `DELETE`, an operation the MCP
    server deliberately never exposes. The MCP server's own controls, logging and rate limits
    are skipped entirely.
+3. **Scope ignored.** `files-api` never checks scope, so even a read-only token
+   (`scope=files:read`, the shape of the token the patched proxy uses upstream) can `DELETE`.
 
 ### 5.3 The patch
 ```python
 if c.get("aud") != MCP_RESOURCE:                       # token must be FOR us
     self.send_response(401)
     self.send_header("WWW-Authenticate", 'Bearer error="invalid_token", '
-                     'resource_metadata="http://127.0.0.1:.../.well-known/oauth-protected-resource"')
+                     'resource_metadata="http://127.0.0.1/.well-known/oauth-protected-resource"')
+                     # (the lab doesn't serve this document; serving it is a stretch goal)
 ...
 upstream_tok = exchange_for_upstream(c)                # our own token, never T
 
@@ -317,6 +320,8 @@ def exchange_for_upstream(client_claims):
 # files-api:
 if c.get("aud") != "files-api" or c.get("azp") not in ALLOWED_UPSTREAM_CLIENTS:
     return None
+if not set(c.get("scope", "").split()) & REQUIRED_SCOPES[self.command]:   # every method
+    # 403 + WWW-Authenticate: Bearer error="insufficient_scope"
 ```
 Each hop validates that the token was minted **for it**, and each hop that calls onward gets
 its **own** token whose `azp` identifies the caller. A token leaked at any hop can't be replayed
@@ -382,11 +387,15 @@ deny_reason contains "agents may not delete" if {
 **ReBAC (Zanzibar / OpenFGA / SpiceDB)** fits document-heavy agents: authorization is
 "is there a relationship path from user to object?". Model the agent as a relation too:
 ```
+type folder
+  relations
+    define viewer: [user, group#member, agent]
 type document
   relations
+    define parent: [folder]
     define viewer: [user, group#member]
-    define agent_reader: [agent] and viewer from parent   # hypothetical pattern: agent may read
-                                                          # only what its delegating user can view
+    define agent_reader: [agent] and viewer from parent   # hypothetical pattern: a linked agent may
+                                                          # read only docs in folders it can view
 ```
 Pre-filtering RAG results with the same ReBAC check (`ListObjects` / `LookupResources`)
 fixes Module 19's cross-tenant retrieval bug at scale.
@@ -435,6 +444,10 @@ The vulnerable logger records only the user and chains entries with plain SHA-25
 - **T2:** edit an entry and **recompute all subsequent hashes**. Undetected: anyone can
   compute SHA-256, so the chain "verifies".
 - **T3:** truncate the tail (delete the last entries). Undetected: a shorter valid chain is still valid.
+- **T4:** truncate the tail **and** every other file in the log's directory, where a careless
+  design would keep its witness. Undetected.
+- **T5:** truncate the tail and append an older genuine head to the witness. Undetected (the
+  vulnerable logger has no witness at all).
 Also, every entry says `user=alice`, so even an intact log blames her.
 
 ### 8.3 Patched
@@ -445,7 +458,7 @@ def _mac(self, prev, body):
 def record(self, claims, action, resource, ...):
     chain = actor_chain(claims)                 # from nested act claims
     body = {..., "subject": claims["sub"], "actor": chain[0] if chain else claims["sub"],
-            "actor_chain": chain, "channel": "agent" if chain else "direct"}
+            "actor_chain": chain, "channel": "agent" if chain else "ui"}
     ...
     with open(self.witness_path, "a") as f:     # external anchor: last seq + mac
         f.write(json.dumps({"seq": seq, "mac": mac}) + "\n")
@@ -453,8 +466,10 @@ def record(self, claims, action, resource, ...):
 - **HMAC** with a key the log writer's attacker doesn't have (in prod: KMS-held, or per-epoch
   signing keys) means recomputing the chain (T2) is impossible.
 - **Witness**: the head (`seq`, `mac`) is periodically copied somewhere the attacker can't
-  rewrite (a different account, a transparency log, WORM storage). Truncation (T3) is
-  detected because the witnessed head is missing.
+  rewrite (a different account, a transparency log, WORM storage). Truncation (T3, T4) is
+  detected because the witnessed head is missing. `verify()` checks the **highest** seq ever
+  witnessed, and the witness refuses heads that go backwards, so appending an old head (T5)
+  can't roll it back.
 - **Attribution** from the token's `act` chain makes `who_did("delete", "doc:d2")` answer
   "agent:summarizer on behalf of alice".
 

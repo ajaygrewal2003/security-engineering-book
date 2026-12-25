@@ -191,14 +191,14 @@ Each move fails for a different reason. Note move 3: the token is also expired, 
 
 | Check in `patched/tokens.py` | Line | Attack it stops |
 |---|---|---|
-| `token.split(".")` + JSON decode, else `malformed` | 54–60 | Old static key / garbage presented as a token |
-| `alg != "HS256"` → reject (alg fixed by verifier) | 61–62 | `alg: none` forgery; algorithm confusion |
-| `kid` must be a known key | 63–65 | Tokens signed with retired keys (post-rotation); attacker-chosen key IDs |
-| constant-time HMAC compare | 66–67 | Forged/modified claims (e.g. changing `aud` or `exp`); timing side-channel on the signature |
-| `iss == ISSUER` | 68–69 | Tokens from another issuer that happens to share a key |
-| `aud == this service` | 70–71 | Cross-service replay (reports token at billing) |
-| `now > exp + SKEW` → expired | 72–73 | Replay of old tokens from logs, backups, caches |
-| `now + SKEW < nbf` → not yet valid | 74–75 | Pre-dated tokens minted for later use |
+| `token.split(".")` + JSON decode, else `malformed` | 55–61 | Old static key / garbage presented as a token |
+| `alg != "HS256"` → reject (alg fixed by verifier) | 62–63 | `alg: none` forgery; algorithm confusion |
+| `kid` must be a known key | 64–66 | Tokens signed with retired keys (post-rotation); attacker-chosen key IDs |
+| constant-time HMAC compare | 67–68 | Forged/modified claims (e.g. changing `aud` or `exp`); timing side-channel on the signature |
+| `iss == ISSUER` | 69–70 | Tokens from another issuer that happens to share a key |
+| `aud == this service` | 71–72 | Cross-service replay (reports token at billing) |
+| `now > exp + SKEW` → expired | 73–74 | Replay of old tokens from logs, backups, caches |
+| `now + SKEW < nbf` → not yet valid | 75–76 | Pre-dated tokens minted for later use |
 
 ### Step 6 — Break it on purpose (LAB.md Step 4)
 
@@ -327,7 +327,7 @@ forged: eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL3Rv...
 200 {"service": "billing-api", "caller": "attacker", "data": "card-on-file for 18,204 customers"}
 ```
 
-No key needed: the attacker writes any `sub`, `aud` and a one-year `exp`, with an empty signature. All the other checks pass because they trust claims the signature no longer protects. That's why line 61 fixes the algorithm.
+No key needed: the attacker writes any `sub`, `aud` and a one-year `exp`, with an empty signature. All the other checks pass because they trust claims the signature no longer protects. That's why line 62 fixes the algorithm.
 
 ### Step 7 — Rotate the signing key without downtime (LAB.md Step 5)
 
@@ -492,7 +492,7 @@ Any 200 with data counts as a win.
 | Who may get what | — | per-client audience allowlist | `CLIENTS["reports-ui"]["audiences"]` |
 | Caller identity | anonymous | `sub`, returned and loggable | `claims["sub"]` |
 | Old key | accepted | not a token → `malformed` | APIs no longer read `API_KEY` |
-| Algorithm | — | fixed to HS256 | `tokens.py` line 61 |
+| Algorithm | — | fixed to HS256 | `tokens.py` line 62 |
 | Rotation | change the key everywhere at once | config only: `VERIFY_KEYS` holds several keys, `kid` picks one | `load_keys()` in `api_server.py`; `keys.get(header.get("kid"))` |
 
 **What it does NOT cover:**

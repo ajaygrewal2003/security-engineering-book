@@ -6,7 +6,7 @@
 
 See why `system("ls")` in a program means "run whatever the *caller* says `ls` is". Hijack it through `PATH`, then patch the program to use `execve()` with an absolute path and a clean environment, and show the hijack no longer works.
 
-The lab runs entirely in your own user context. The fake `ls` runs with your own privileges, so nothing is escalated. The point is the mechanism. The chapter (section 6) explains why the same bug in a program running with *more* privilege than its caller (setuid binary, sudo rule, root cron job, a daemon that spawns helpers) becomes a privilege-escalation vulnerability.
+The lab runs entirely in your own user context. The fake `ls` runs with your own privileges, so nothing is escalated. The point is the mechanism. The chapter (section 4.2) explains why the same bug in a program running with *more* privilege than its caller (setuid binary, sudo rule, root cron job, a daemon that spawns helpers) becomes a privilege-escalation vulnerability.
 
 ```
 labs/path-hijack/
@@ -26,7 +26,7 @@ gcc -O0 -o /tmp/listdir-patched patched/listdir.c
 
 ## Steps
 
-1. **Trace it.** `strace -f -e trace=execve /tmp/listdir-vuln`. You'll see `execve("/bin/sh", ["sh", "-c", "ls -la"], ...)` followed by the shell trying `execve` on each PATH entry until one succeeds.
+1. **Trace it.** `strace -f -e trace=execve /tmp/listdir-vuln`. You'll see `execve("/bin/sh", ["sh", "-c", "--", "ls -la"], ...)` (older glibc omits the `"--"`) followed by the shell trying `execve` on each PATH entry until one succeeds.
 2. **Hijack it.**
    ```bash
    mkdir /tmp/evil && printf '#!/bin/sh\necho "fake ls ran: $(id)"\n' > /tmp/evil/ls && chmod +x /tmp/evil/ls

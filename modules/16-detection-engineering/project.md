@@ -56,7 +56,7 @@ Most detection teams can't answer three basic questions about their own rules: *
 
 ## What a great version looks like
 
-- A PR that weakens a rule gets a bot comment like *"recall 8/8 → 4/8; missed: .env.production, piped cat; alert volume 31/day → 2/day"* and a red check.
+- A PR that weakens a rule gets a bot comment like *"recall 11/11 → 4/11; missed: .env.production, piped cat; alert volume 31/day → 2/day"* and a red check.
 - The coverage layer is honest: it distinguishes "has a rule" from "has a passing TP fixture produced by emulation".
 - Every allowlist entry has an owner and an expiry, and CI enforces both.
 - The engine handles 1M events/minute on a laptop, with memory bounded under an adversarial flood of step-1 events (include that benchmark).

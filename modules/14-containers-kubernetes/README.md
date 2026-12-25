@@ -58,7 +58,7 @@ The SWE bridge: think of each isolation mechanism as an **independent authorizat
 | Namespace | Flag | Isolates | Escape-relevant fact |
 |---|---|---|---|
 | mount | `CLONE_NEWNS` | mount table, rootfs | `hostPath` or a privileged `mount /dev/sda1` re-exposes the host FS |
-| PID | `CLONE_NEWPID` | process IDs | `hostPID: true` shows host processes; with `CAP_SYS_PTRACE` or root you can `nsenter -t 1` |
+| PID | `CLONE_NEWPID` | process IDs | `hostPID: true` shows host processes; with `CAP_SYS_PTRACE` you can read their memory and `environ`; with `CAP_SYS_ADMIN` too (in practice `privileged`) you can `nsenter -t 1` |
 | network | `CLONE_NEWNET` | interfaces, routes, iptables, ports | `hostNetwork: true` exposes node-local services (kubelet, 127.0.0.1 admin ports, cloud metadata) |
 | UTS | `CLONE_NEWUTS` | hostname | mostly cosmetic |
 | IPC | `CLONE_NEWIPC` | SysV IPC, POSIX mqueues | `hostIPC: true` gives access to host shared memory |
@@ -145,7 +145,7 @@ docker history --no-trunc img | grep NPM_TOKEN               # build arg recorde
 docker inspect img --format '{{json .Config.Env}}'           # DB_PASSWORD in config
 docker save img | tar -x -C out && for l in out/blobs/sha256/*; do tar -tf $l 2>/dev/null | grep -q app/.env && tar -xOf $l app/.env; done
 ```
-Lab 14c's `exploit/layer_forensics.py` simulates this end to end and finds 6 secrets.
+Lab 14c's `exploit/layer_forensics.py` simulates this end to end and reports 6 secret findings (4 distinct secrets: the AWS key, the SSH key, the npm token and the DB password).
 
 ### Patched
 
@@ -317,6 +317,8 @@ Even a perfectly configured container shares the kernel:
 ```
 Since 1.24 legacy token Secrets aren't auto-created, and since 1.30 unused ones are cleaned up automatically. Any you find (`kubectl get secrets -A --field-selector type=kubernetes.io/service-account-token`) are long-lived credentials to migrate away from. Lab 14a has one.
 
+Note that `exp: +1h` is the refresh cycle, not always the hard limit: for backward compatibility the API server by default (`--service-account-extend-token-expiration`) gives the tokens it auto-mounts into pods an extended lifetime (up to a year) and only warns when a stale one is used. The pod binding still applies.
+
 ---
 
 ## 6. RBAC and privilege escalation
@@ -382,7 +384,7 @@ EOF
 D=$($K -n web get secret deploy-bot-token -o jsonpath='{.data.token}' | base64 -d)
 kubectl --token=$D create clusterrolebinding pwn --clusterrole=cluster-admin --serviceaccount=web:deploy-bot
 ```
-Lab 14a's analyzer prints both paths:
+Lab 14a's exploit (`exploit/escalate.py`, payloads omitted) prints both paths:
 ```
 [+] sa:web/frontend -> NODE
       sa:web/frontend --[create pods in web; namespace PSA enforce='privileged' -> ...]--> NODE
@@ -433,7 +435,7 @@ PodSecurityPolicy was removed in 1.25. Its replacement is three **standards** en
 | Level | Intent | Key restrictions |
 |---|---|---|
 | `privileged` | unrestricted (system namespaces) | none |
-| `baseline` | blocks known escalations, minimal friction | no privileged, no host namespaces, no hostPath, no hostPort, capabilities limited to the default set (+ none added beyond a small list), no unsafe sysctls, AppArmor/SELinux not loosened, `/proc` mount default |
+| `baseline` | blocks known escalations, minimal friction | no privileged, no host namespaces, no hostPath, no hostPort, no capabilities added beyond a short allowlist (the Docker defaults minus `NET_RAW`; nothing has to be dropped), no unsafe sysctls, AppArmor/SELinux not loosened, `/proc` mount default |
 | `restricted` | hardened best practice | baseline + `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` (only `NET_BIND_SERVICE` may be added), `seccompProfile` `RuntimeDefault`/`Localhost`, restricted volume types |
 
 ```bash
@@ -773,7 +775,7 @@ Why `mutateDigest` matters: verifying `api:1.4` and then letting the kubelet pul
 | Lab | What you do | Difficulty | Time |
 |---|---|---|---|
 | [14a — RBAC escalation analyzer](labs/rbac-escalation-analyzer/LAB.md) | Build a who-can-become-whom graph from YAML; find frontend SA → NODE (hostPath via create pods) and → CLUSTER-ADMIN (legacy token + bind); patch | ★★★☆☆ | 2–3 h |
-| [14b — Admission webhook](labs/admission-webhook/LAB.md) | Exploit 5 bugs in a hand-rolled validating webhook with 9 malicious pods; write a fail-closed policy that still admits hardened pods | ★★★☆☆ | 2 h |
+| [14b — Admission webhook](labs/admission-webhook/LAB.md) | Exploit 5 bugs in a hand-rolled validating webhook with 13 malicious pods; write a fail-closed policy that still admits hardened pods | ★★★☆☆ | 2 h |
 | [14c — Dockerfile linter & layer forensics](labs/dockerfile-linter/LAB.md) | Recover secrets from image layers, history and config; build a linter for root, `:latest` and secrets; harden with multi-stage + secret mounts | ★★☆☆☆ | 1.5–2 h |
 
 Run all three: `bash scripts/test-labs.sh 14`
@@ -802,12 +804,12 @@ Kubernetes prevents privilege escalation through RBAC objects: you can only crea
 
 <details><summary>5. How do bound ServiceAccount tokens differ from legacy ones, and why does it matter?</summary>
 
-Legacy tokens are JWTs stored in Secrets with no expiry and no audience, valid until the Secret or SA is deleted, readable by anyone who can read secrets, and they leak into backups. Bound tokens come from the TokenRequest API and are projected into pods. They have an audience, an expiry (about 1h, refreshed by the kubelet), and are bound to the pod object, so they stop working when the pod is deleted. A stolen bound token is a time-limited, revocable credential. A stolen legacy token is a permanent one. Since 1.24 legacy tokens aren't auto-created, and since 1.30 unused ones are auto-cleaned.
+Legacy tokens are JWTs stored in Secrets with no expiry and no audience, valid until the Secret or SA is deleted, readable by anyone who can read secrets, and they leak into backups. Bound tokens come from the TokenRequest API and are projected into pods. They have an audience, an expiry (about 1h, refreshed by the kubelet; by default the API server extends auto-mounted tokens to up to a year for compatibility and warns on stale use), and are bound to the pod object, so they stop working when the pod is deleted. A stolen bound token is a time-limited, revocable credential. A stolen legacy token is a permanent one. Since 1.24 legacy tokens aren't auto-created, and since 1.30 unused ones are auto-cleaned.
 </details>
 
 <details><summary>6. What do the Pod Security Standards levels enforce, and how do you roll them out?</summary>
 
-`privileged` = no restrictions. `baseline` blocks the known escalations: privileged, host namespaces, hostPath, hostPort, added dangerous capabilities, unsafe sysctls, and loosened LSM settings. `restricted` adds non-root, `allowPrivilegeEscalation: false`, drop ALL capabilities, a seccomp profile, and restricted volume types. Roll out by labeling namespaces with `audit` and `warn` at the target level, fix the warnings, use `kubectl label --dry-run=server` to see what would fail, then set `enforce`. Pin `enforce-version` for predictability or use `latest` deliberately.
+`privileged` = no restrictions. `baseline` blocks the known escalations: privileged, host namespaces, hostPath, hostPort, adding capabilities outside a short allowlist (the Docker defaults minus `NET_RAW`), unsafe sysctls, and loosened LSM settings. `restricted` adds non-root, `allowPrivilegeEscalation: false`, drop ALL capabilities, a seccomp profile, and restricted volume types. Roll out by labeling namespaces with `audit` and `warn` at the target level, fix the warnings, use `kubectl label --dry-run=server` to see what would fail, then set `enforce`. Pin `enforce-version` for predictability or use `latest` deliberately.
 </details>
 
 <details><summary>7. You're writing a validating admission webhook. What design mistakes do you avoid?</summary>

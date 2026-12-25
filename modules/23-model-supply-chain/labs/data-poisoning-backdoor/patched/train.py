@@ -10,7 +10,7 @@ Layer 2, anomaly detection (confident-learning style):
   b. Score every non-gold sample: a sample is SUSPICIOUS if the reference model
      gives its assigned label probability < 0.2 (content says phishing, label says benign).
   c. Trigger hunt: tokens that are rare in the gold data but concentrated in
-     suspicious samples (>= 5 occurrences, >= 50% of their samples suspicious) are
+     suspicious samples (>= 5 occurrences, >= 50% of them suspicious, <= 2 in gold) are
      flagged as likely triggers. Every sample containing them is dropped, along
      with the individually suspicious samples.
 The report says what was dropped and why, for a human to review.
